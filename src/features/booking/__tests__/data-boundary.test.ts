@@ -311,6 +311,19 @@ describe("holding a link", () => {
     answering({ cancel_booking: { data: null, error: { code: "P0001", message: "too_late" } } });
     expect(await cancelBooking(TOKEN)).toMatchObject({ ok: false, reason: "too_late" });
   });
+
+  it("says when it has been moved often enough for one day", async () => {
+    answering({
+      reschedule_booking: { data: null, error: { code: "P0001", message: "too_many_changes" } },
+    });
+    const result = await rescheduleBooking({
+      token: TOKEN,
+      startsAt: REQUEST.startsAt,
+      staffId: null,
+    });
+    expect(result).toMatchObject({ ok: false, reason: "too_many_changes" });
+    expect("message" in result && result.message).toMatch(/several times today/i);
+  });
 });
 
 describe("demo mode", () => {

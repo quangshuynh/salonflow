@@ -6,6 +6,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
 import { AppointmentCard, CardTotals } from "@/components/booking/appointment-card";
+import { ContactLinks } from "@/components/booking/contact-links";
 import { StepActions } from "@/components/booking/step-actions";
 import { TimePicker } from "@/components/booking/time-picker";
 import { FormError } from "@/components/shared/form-error";
@@ -13,7 +14,7 @@ import { FormField } from "@/components/shared/form-field";
 import { SelectField } from "@/components/shared/select-field";
 import { Button } from "@/components/ui/button";
 import { rescheduleBooking } from "@/features/booking/actions";
-import { settle, UNANSWERED } from "@/features/booking/errors";
+import { settle, UNANSWERED, type BookingResult } from "@/features/booking/errors";
 import { managePath } from "@/features/booking/paths";
 import type { BookableStaff, Booking } from "@/features/booking/types";
 import { formatDay, formatDuration, formatMoney, formatTime, sentence } from "@/lib/format";
@@ -43,7 +44,7 @@ export function RescheduleForm({
     booking.staffRequested && performers.some(({ id }) => id === staff.id) ? staff.id : ANYONE
   );
   const [next, setNext] = useState<string | null>(null);
-  const [problem, setProblem] = useState<{ message: string } | null>(null);
+  const [problem, setProblem] = useState<Extract<BookingResult, { ok: false }> | null>(null);
   const [round, setRound] = useState(0);
   const [pending, startTransition] = useTransition();
 
@@ -95,7 +96,11 @@ export function RescheduleForm({
           {sentence(`with ${staff.name}`)} You keep that time until you pick another.
         </p>
 
-        <FormError error={problem} className="mb-5" />
+        <FormError error={problem} className="mb-5">
+          {problem?.reason === "too_many_changes" && (
+            <ContactLinks phone={salon.phone} email={salon.email} />
+          )}
+        </FormError>
 
         {performers.length > 1 && (
           <FormField label="Who you see" className="mb-6 [&_label]:text-base">

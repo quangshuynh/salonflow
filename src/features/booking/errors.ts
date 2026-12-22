@@ -17,6 +17,8 @@ export const BOOKING_REFUSALS = {
   booking_not_found: "We can't find this appointment. The link may be incomplete or out of date.",
   not_changeable: "This appointment is over or already cancelled, so it can't be changed.",
   too_late: "It's too close to your appointment to change it online. Contact the salon instead.",
+  too_many_changes:
+    "You've moved this appointment several times today. Contact the salon to move it again.",
 } as const;
 
 export type BookingRefusal = keyof typeof BOOKING_REFUSALS;

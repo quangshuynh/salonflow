@@ -657,13 +657,23 @@ begin
     return private.booking_details(booking.id);
   end if;
 
+  -- Each move goes into the salon's records and out to the customer.
+  if (select count(*) from public.appointment_events e
+       where e.appointment_id = booking.id and e.kind = 'moved' and e.actor = 'customer'
+         and e.created_at > now() - interval '1 day') >= 5 then
+    raise exception 'too_many_changes';
+  end if;
+
   if not private.start_is_bookable(salon, p_starts_at) then
     raise exception 'slot_unavailable';
   end if;
 
   for candidate in
     select c.staff_id
-      from private.booking_candidates(salon, booking.service_id, p_staff_id, p_starts_at) c
+      from private.booking_candidates(salon, booking.service_id, p_staff_id, p_starts_at)
+           with ordinality as c (staff_id, place)
+     -- Not minding who it is doesn't mean wanting somebody else.
+     order by c.staff_id <> booking.staff_id, c.place
   loop
     continue when not private.staff_can_take(
       candidate, salon.timezone, p_starts_at, ends,

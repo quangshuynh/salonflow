@@ -361,6 +361,31 @@ select test.raises_message(
   $$select reschedule_booking(test.token('first'), test.la(20, '13:00'), null)$$,
   'slot_unavailable', 'move: closed days are closed for moves too');
 
+-- "Anyone" is no reason to change who it is.
+select test.book_online('stay', test.la(17, '13:00'), staff => :'ANA', email => 'stay@example.com') is not null as ok \gset
+select test.eq(
+  reschedule_booking(test.token('stay'), test.la(17, '14:00'), null) -> 'staff' ->> 'name', 'Ana',
+  'move: whoever has it keeps it if they can');
+
+-- Every move writes to the salon's records and to the customer.
+select count(reschedule_booking(test.token('stay'), test.la(17, '14:00') + n * interval '30 minutes', null))
+  from generate_series(1, 3) n;
+reset role;
+update appointments set starts_at = test.la(17, '13:00'), ends_at = test.la(17, '14:00')
+ where contact_name = 'Nora New' and starts_at = test.la(17, '15:30');
+set role anon;
+select test.eq(
+  (reschedule_booking(test.token('stay'), test.la(17, '15:00'), null) ->> 'starts_at')::timestamptz,
+  test.la(17, '15:00'), 'move: five times a day, and the salon''s own moves don''t count');
+select test.raises_message(
+  $$select reschedule_booking(test.token('stay'), test.la(17, '14:00'), null)$$,
+  'too_many_changes', 'move: but not a sixth time');
+reset role;
+update appointment_events set created_at = created_at - interval '1 day';
+set role anon;
+select test.accepts(
+  $$select reschedule_booking(test.token('stay'), test.la(17, '14:00'), null)$$, 'move: before the next day');
+
 -- The schedule for a move treats the booking's own time as free.
 select test.book_online('solo', test.la(12, '10:00'), staff => :'ANA', email => 'solo@example.com') is not null as ok \gset
 select test.eq(

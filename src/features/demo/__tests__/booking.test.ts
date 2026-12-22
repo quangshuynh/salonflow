@@ -187,6 +187,49 @@ describe("changing a booking in the demo", () => {
     });
   });
 
+  it("stays with the same person when it doesn't matter who, if they are free", () => {
+    const { staffId } = requested.appointments.find(
+      ({ contactName }) => contactName === "Alex Visitor"
+    )!;
+    const shared = openings(requested, "srv-1").filter(
+      ({ staffIds }) => staffIds.includes(staffId) && staffIds.length > 1
+    );
+    expect(shared.length).toBeGreaterThan(5);
+    for (const { startsAt } of shared) {
+      const result = rescheduleInDemo(requested, { token: TOKEN, startsAt, staffId: null }, NOW);
+      if ("existing" in result) continue;
+      expect(result).toMatchObject({ change: { staff: staffId } });
+    }
+  });
+
+  it("can be moved five times a day, not counting what the salon does", () => {
+    const { id } = requested.appointments.find(({ contactName }) => contactName === "Alex Visitor")!;
+    const moved = (by: "staff" | "customer", when: number): DemoChange => ({
+      type: "move",
+      when,
+      id,
+      by,
+      from: far.startsAt,
+      fromStaff: "stf-5",
+      startsAt: far.startsAt,
+      staff: "stf-5",
+      overlap: false,
+    });
+    const move = (...list: DemoChange[]) =>
+      rescheduleInDemo(
+        { ...requested, changes: { since: NOW, list } },
+        { token: TOKEN, startsAt: openings(requested, "srv-1")[0].startsAt, staffId: null },
+        NOW
+      );
+
+    const earlier = NOW - 60 * MINUTE_MS;
+    const four = Array.from({ length: 4 }, () => moved("customer", earlier));
+    expect(move(...four, moved("staff", earlier))).toHaveProperty("change");
+    expect(move(...four, moved("customer", earlier))).toEqual({ refused: "too_many_changes" });
+    expect(move(...four, moved("customer", NOW - 1441 * MINUTE_MS))).toHaveProperty("change");
+    expect(move(...four, { ...moved("customer", earlier), id: "apt-other" })).toHaveProperty("change");
+  });
+
   it("may overlap its own old time", () => {
     const appointment = requested.appointments.find(({ contactName }) => contactName === "Alex Visitor")!;
     const later = Date.parse(appointment.startsAt) - 15 * MINUTE_MS;

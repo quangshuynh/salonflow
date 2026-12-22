@@ -33,7 +33,8 @@ Buffers may run past closing time or into a break. They keep other
 appointments away; they don't shorten the day.
 
 "Anyone available" goes to whoever has the least booked that day, among those
-who do the service and can be booked online.
+who do the service and can be booked online. An appointment that moves stays
+with the same person if they are free at the new time.
 
 The salon itself isn't held to any of this. When the owner books outside
 somebody's hours, during a break or time off, or over another appointment,
@@ -127,12 +128,12 @@ Expected refusals are raised as a bare code that
 [`errors.ts`](../src/features/booking/errors.ts) puts into words:
 `slot_unavailable`, `service_unavailable`, `price_changed`, `booking_closed`,
 `invalid_contact`, `too_many_bookings`, `booking_not_found`, `not_changeable`,
-`too_late`, `invalid_link`.
+`too_late`, `too_many_changes`, `invalid_link`.
 
-Two brakes are built in: five upcoming online bookings for one email address,
-and 60 new ones an hour for one salon. They limit the damage of a script; they
-don't replace rate limiting in front of the app
-([launch checklist](launch-checklist.md)).
+Three brakes are built in: five upcoming online bookings for one email address,
+60 new ones an hour for one salon, and five moves a day for one booking. They
+limit the damage of a script; they don't replace rate limiting in front of the
+app ([launch checklist](launch-checklist.md)).
 
 A customer is matched by email address within the salon. An existing record is
 never changed from the public form, because anybody can type anybody's address

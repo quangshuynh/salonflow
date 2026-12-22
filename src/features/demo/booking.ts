@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { BookingRefusal } from "@/features/booking/errors";
 import type { Booking, SalonIdentity, SalonPage } from "@/features/booking/types";
-import type { DemoChange } from "@/features/demo/changes";
+import type { DemoChange, DemoChanges } from "@/features/demo/changes";
 import type { DemoSalon } from "@/features/demo/dataset";
 import { findAvailability } from "@/features/scheduling/availability";
 import type { AvailabilityQuery, Interval } from "@/features/scheduling/types";
@@ -22,8 +22,10 @@ type Refused = { refused: BookingRefusal };
 type Outcome = { change: DemoChange } | { existing: Booking } | Refused;
 
 const TOKEN = /^[A-Za-z0-9_-]{43,128}$/;
-const LINK_LIFETIME_MS = 30 * 86_400_000;
+const DAY_MS = 86_400_000;
+const LINK_LIFETIME_MS = 30 * DAY_MS;
 const MAX_UPCOMING = 5;
+const MAX_MOVES_A_DAY = 5;
 
 /** A booking's id follows from its link, so the link itself isn't kept. */
 function appointmentIdFor(token: string): string {
@@ -159,6 +161,10 @@ function assign(
   const [day] = findAvailability({ ...schedule, from: date, days: 1, now });
   const free = day.slots.find((slot) => slot.startsAt === startsAt)?.staffIds ?? [];
   if (staffId) return free.includes(staffId) ? staffId : null;
+
+  // Not minding who it is doesn't mean wanting somebody else.
+  const current = salon.appointments.find(({ id }) => id === moving)?.staffId;
+  if (current && free.includes(current)) return current;
 
   // Whoever has the least booked that day, so the work is shared out.
   const booked = (id: string) =>
@@ -312,7 +318,7 @@ export function cancelInDemo(salon: DemoSalon, token: string, now: number): Outc
 }
 
 export function rescheduleInDemo(
-  salon: DemoSalon,
+  salon: DemoSalon & { changes?: DemoChanges | null },
   input: { token: string; startsAt: number; staffId: string | null },
   now: number
 ): Outcome {
@@ -323,6 +329,15 @@ export function rescheduleInDemo(
   if (from === input.startsAt && (!input.staffId || input.staffId === appointment.staffId)) {
     return { existing: describe(salon, appointment, now) };
   }
+
+  const moves = (salon.changes?.list ?? []).filter(
+    (change) =>
+      change.type === "move" &&
+      change.id === appointment.id &&
+      change.by === "customer" &&
+      change.when > now - DAY_MS
+  );
+  if (moves.length >= MAX_MOVES_A_DAY) return { refused: "too_many_changes" };
 
   const staff = assign(
     salon,
