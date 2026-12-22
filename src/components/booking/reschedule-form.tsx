@@ -78,7 +78,7 @@ export function RescheduleForm({
   }
 
   return (
-    <div className="grid gap-x-16 lg:grid-cols-[minmax(0,1fr)_21rem]">
+    <div className="grid gap-x-10 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-16">
       <div className="max-w-xl min-w-0">
         <Link
           href={managePath(token)}
@@ -160,7 +160,7 @@ export function RescheduleForm({
         </TimePicker>
       </div>
 
-      <aside className="max-lg:hidden">
+      <aside className="max-md:hidden">
         <AppointmentCard
           salonName={salon.name}
           filling

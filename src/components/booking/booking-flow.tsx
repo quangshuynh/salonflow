@@ -210,7 +210,7 @@ export function BookingFlow({
   );
 
   return (
-    <div className="grid gap-x-16 lg:grid-cols-[minmax(0,1fr)_21rem]">
+    <div className="grid gap-x-10 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-16">
       <div className="max-w-xl min-w-0">
         <SalonHeader salon={salon} opening={opening} compact={position > 0} />
 
@@ -316,7 +316,7 @@ export function BookingFlow({
         {step === "review" && service && startsAt && contact && (
           <div className="flex flex-col gap-6">
             {/* Where there's room, the card is alongside already. */}
-            <AppointmentCard salonName={salon.name} lines={lines} className="lg:hidden">
+            <AppointmentCard salonName={salon.name} lines={lines} className="md:hidden">
               {totals}
             </AppointmentCard>
             <section aria-labelledby="contact">
@@ -357,7 +357,7 @@ export function BookingFlow({
         )}
       </div>
 
-      <aside className="max-lg:hidden">
+      <aside className="max-md:hidden">
         <AppointmentCard salonName={salon.name} lines={lines} filling className="sticky top-12">
           {totals}
         </AppointmentCard>
