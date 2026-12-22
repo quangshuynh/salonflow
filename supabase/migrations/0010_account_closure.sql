@@ -105,6 +105,8 @@ begin
     -- Everything else belongs to one or the other, and goes with it.
     delete from public.businesses where id = salon;
     delete from auth.users where id = any (people);
+    -- The sign-in service writes names and addresses into a log of its own.
+    delete from auth.audit_log_entries where (payload ->> 'actor_id') = any (people::text[]);
     gone := gone + 1;
   end loop;
   return gone;

@@ -21,6 +21,13 @@ create table auth.users (
   email text unique
 );
 
+-- What the sign-in service writes down about who signed in and out.
+create table auth.audit_log_entries (
+  id         uuid primary key default gen_random_uuid(),
+  payload    json,
+  created_at timestamptz default now()
+);
+
 -- Supabase resolves the caller from the verified JWT, exposed to SQL as a
 -- request-scoped setting. Tests set the same setting to "sign in" as a user.
 create function auth.uid()

@@ -178,6 +178,10 @@ select test.eq((select array_agg(tbl) from test.rows_of(:'SALON') where n = 0), 
   'deleting: the salon has something in every table there is');
 create temporary table others as select * from test.rows_of(:'OTHER');
 
+insert into auth.audit_log_entries (payload)
+select json_build_object('action', 'login', 'actor_id', u.id, 'actor_username', u.email)
+  from auth.users u where u.email like '%account.example';
+
 update account_closures set delete_after = now() - interval '1 second' where business_id = :'SALON';
 set role service_role;
 select test.eq(delete_closed_accounts(), 1, 'deleting: a salon whose time is up');
@@ -195,6 +199,11 @@ select test.eq(
   (select array_agg(email order by email) from auth.users where email like '%account.example'),
   array['nobody@account.example', 'owner@other-account.example'],
   'deleting: takes the people who signed in for it along, and nobody else');
+select test.eq(
+  (select array_agg(payload ->> 'actor_username' order by payload ->> 'actor_username')
+     from auth.audit_log_entries),
+  array['nobody@account.example', 'owner@other-account.example'],
+  'deleting: and what the sign-in service wrote down about them');
 select test.eq(
   (select array_agg(tbl) from (select * from test.rows_of(:'OTHER') except select * from others) d),
   null::text[], 'deleting: nothing of the other salon''s is touched');
