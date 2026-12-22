@@ -1,15 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { figure } from "../figure.mjs";
+
 /**
  * From somebody finding the salon's page to the money showing in its reports.
  * The demo's clock stands at 1 PM on Wednesday, June 17, 2026 in Los Angeles
  * (see playwright.config.ts), so every run books the same afternoon.
  */
-
-const figure = async (page: Page, label: string) => {
-  const box = page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
-  return Number((await box.locator("dd").first().innerText()).replace(/[$,]/g, ""));
-};
 
 test("a booking reaches the calendar, the customer's history and the reports", async ({ page }) => {
   await page.goto("/reports?days=7");

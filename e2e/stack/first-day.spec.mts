@@ -1,13 +1,16 @@
 import { randomBytes } from "node:crypto";
 
-import { addDays, todayIn } from "../../src/lib/time";
+import { addDays, todayIn, toZoned } from "../../src/lib/time";
+import { figure } from "../figure.mjs";
 import { expect, test } from "./support.mjs";
 
 /**
- * From nothing to the first booking: whatever a new salon needs has to be
- * reachable from the list on its dashboard, in the order it is given.
+ * From nothing to the first takings: whatever a new salon needs has to be
+ * reachable from the list on its dashboard, in the order it is given, and
+ * what a customer then books has to come out right at the other end.
  */
 const HOME = "America/Halifax";
+const DAY = 24 * 60 * 60 * 1000;
 test.use({ timezoneId: HOME, actionTimeout: 10_000 });
 
 const tomorrow = () =>
@@ -18,7 +21,7 @@ const tomorrow = () =>
     timeZone: "UTC",
   });
 
-test("a new salon gets from signing up to its first booking", async ({ page, town, browser }) => {
+test("a new salon gets from signing up to its first takings", async ({ page, town, browser }) => {
   test.setTimeout(90_000);
   const { email, password } = town.newcomer();
   const address = `tide-and-timber-${randomBytes(3).toString("hex")}`;
@@ -127,7 +130,39 @@ test("a new salon gets from signing up to its first booking", async ({ page, tow
     await page.getByRole("button", { name: /June Park/ }).click();
     await expect(form.getByText("10:00 – 10:50 AM")).toBeVisible();
     await expect(form.getByText("Sea Salt Facial with Ola Brandt")).toBeVisible();
+    await expect(form.getByRole("button", { name: "Mark completed" })).toHaveCount(0);
+  });
+
+  await test.step("the day comes, and the visit counts", async () => {
+    // Rather than wait for tomorrow, make it yesterday.
+    const owner = await town.owner({ email, password });
+    const { data: visit } = await owner
+      .from("appointments")
+      .select("id, starts_at, ends_at")
+      .single();
+    const earlier = (instant: string) => new Date(Date.parse(instant) - 2 * DAY).toISOString();
+    const { error } = await owner
+      .from("appointments")
+      .update({ starts_at: earlier(visit!.starts_at), ends_at: earlier(visit!.ends_at) })
+      .eq("id", visit!.id);
+    expect(error).toBeNull();
+    const { date } = toZoned(Date.parse(earlier(visit!.starts_at)), HOME);
+
+    await page.goto(`/calendar?date=${date}`);
+    await page.getByRole("button", { name: /^June Park, Sea Salt Facial.*Confirmed$/ }).click();
+    await form.getByRole("button", { name: "Mark completed" }).click();
+    await expect(form.getByText("Completed", { exact: true })).toBeVisible();
+
     await form.getByRole("link", { name: "June Park" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "June Park" })).toBeVisible();
+    expect(await figure(page, "Visits")).toBe(1);
+    expect(await figure(page, "Spent")).toBe(84.5);
+
+    await page.goto("/reports?days=7");
+    expect(await figure(page, "Takings")).toBe(84.5);
+    expect(await figure(page, "Visits")).toBe(1);
+    expect(await figure(page, "Booked online")).toBe(100);
+    const services = page.getByRole("row", { name: /Sea Salt Facial/ });
+    await expect(services).toContainText("$84.50");
   });
 });

@@ -84,8 +84,8 @@ export class Town {
   }
 
   /** A salon's owner, talking to the database directly. */
-  owner(key: SalonKey): Promise<SupabaseClient> {
-    return signInAs(this.stack, this.salon(key));
+  owner(who: SalonKey | { email: string; password: string }): Promise<SupabaseClient> {
+    return signInAs(this.stack, typeof who === "string" ? this.salon(who) : who);
   }
 
   /** Signs in as a salon's owner in the browser. */
