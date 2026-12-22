@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./support.mjs";
 
-/** An owner taking their records with them. */
+/** An owner taking their records with them, and closing their salon. */
 
 const files = (page: Page) => page.getByRole("region", { name: "Your records" });
 
@@ -54,4 +54,40 @@ test.describe("a copy that can't be made says so, and saves nothing", () => {
     await expect(files(page).getByRole("alert")).toBeVisible();
     expect(saved).toEqual([]);
   });
+});
+
+test("a salon can be closed, and kept after all", async ({ page, town }) => {
+  // Lumen doesn't take bookings online, so keeping it puts it back exactly.
+  await town.signIn(page, "lumen");
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Close your salon" });
+  await section.getByRole("button", { name: "Close this salon" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Close Lumen Skin & Lash?" });
+  const confirm = dialog.getByRole("button", { name: "Close this salon" });
+  await dialog.getByLabel("Type Lumen Skin & Lash to confirm").fill("Lumen");
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("isn't your salon's name");
+  await expect(dialog.getByLabel("Type Lumen Skin & Lash to confirm")).toHaveValue("Lumen");
+
+  await dialog.getByLabel("Type Lumen Skin & Lash to confirm").fill("lumen skin & lash");
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(section).toContainText("Your salon is closing.");
+  // The button that opened the dialog has gone, but the place hasn't been lost.
+  await expect(section.locator(":focus")).toHaveCount(1);
+
+  const notice = page.getByText("This salon is closing.");
+  try {
+    await page.goto("/calendar");
+    await expect(notice).toBeVisible();
+    await page.getByRole("link", { name: "Keep it open" }).click();
+    await section.getByRole("button", { name: "Keep my salon open" }).click();
+    await expect(page.getByText("Your salon stays open")).toBeVisible();
+    await expect(notice).toBeHidden();
+    await expect(section.getByRole("button", { name: "Close this salon" })).toBeVisible();
+    await expect(section.locator(":focus")).toHaveCount(1);
+  } finally {
+    await (await town.owner("lumen")).rpc("keep_account");
+  }
 });

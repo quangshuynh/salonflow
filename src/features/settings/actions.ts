@@ -32,6 +32,8 @@ const CHECK_FORM = "Check the form for errors.";
 const DEMO = "Demo mode: settings aren't saved. Bookings are, so try one of those.";
 const SLUG_TAKEN = "Another salon uses that address. Try a different one.";
 
+const CLOSING =
+  "Your salon is closing, so it can't take bookings online. Keep it open first, further down this page.";
 const UNKNOWN_ZONE = "That time zone isn't available. Pick another one nearby.";
 
 const UNIQUE = "23505";
@@ -57,6 +59,7 @@ async function updateBusiness(
       .maybeSingle();
     if (error?.code === UNIQUE) return { error: SLUG_TAKEN };
     if (error?.code === INVALID_VALUE) return { error: UNKNOWN_ZONE };
+    if (error?.message === "account_closing") return { error: CLOSING };
     if (error) throw error;
     if (!data) return { error: SAVE_FAILED };
   } catch (error) {

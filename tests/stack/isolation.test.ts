@@ -25,10 +25,11 @@ const TABLES: [table: string, column: string, value: unknown][] = [
   ["business_closures", "reason", "Taken over"],
   ["staff_time_off", "reason", "Taken over"],
 ];
-/** Written by the database itself, so nobody changes them from outside. */
+/** Written by the database or its operator, so nobody changes them from outside. */
 const RECORDS: [table: string, column: string, value: unknown][] = [
   ["appointment_events", "actor", "customer"],
   ["notifications", "status", "sent"],
+  ["subscriptions", "staff_limit", null],
 ];
 const DENIED = "42501";
 
@@ -135,8 +136,8 @@ it.each(RECORDS)("lets nobody rewrite their own %s either", async (table, column
   const [owner] = owners;
   const [row] = rowsOf(owner, table);
   const attempts = await Promise.all([
-    owner.client.from(table).update({ [column]: value }).eq("id", row.id),
-    owner.client.from(table).delete().eq("id", row.id),
+    owner.client.from(table).update({ [column]: value }).eq("business_id", owner.businessId),
+    owner.client.from(table).delete().eq("business_id", owner.businessId),
     owner.client.from(table).insert({ ...row, id: undefined }),
   ]);
   expect(attempts.map(({ error }) => error?.code)).toEqual([DENIED, DENIED, DENIED]);

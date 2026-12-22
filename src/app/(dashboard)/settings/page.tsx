@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { AppearanceForm } from "@/components/settings/appearance-form";
 import { BusinessProfileForm } from "@/components/settings/business-profile-form";
+import { CloseAccount } from "@/components/settings/close-account";
 import { ClosedDays } from "@/components/settings/closed-days";
 import { CustomerEmail } from "@/components/settings/customer-email";
 import { DataExport } from "@/components/settings/data-export";
@@ -16,6 +17,7 @@ import { getSampleEmails } from "@/features/notifications/queries";
 import { getSalonSchedule } from "@/features/scheduling/queries";
 import { getBusinessSettings, getNow } from "@/features/settings/queries";
 import { getStaff } from "@/features/staff/queries";
+import { formatDate } from "@/lib/format";
 import { addDays, timeZones, todayIn, zonedToInstant } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -125,6 +127,17 @@ export default async function SettingsPage() {
         description="They're yours. Take a copy whenever you like."
       >
         <DataExport />
+      </SettingsSection>
+
+      <SettingsSection
+        id="close"
+        title="Close your salon"
+        description="For when you're leaving SalonFlow."
+      >
+        <CloseAccount
+          salonName={name}
+          lastDay={account.deleteAfter && formatDate(account.deleteAfter, timeZone)}
+        />
       </SettingsSection>
     </div>
   );

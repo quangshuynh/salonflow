@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { AppointmentDesk } from "@/components/appointments/appointment-desk";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { ClosingNotice } from "@/components/layout/closing-notice";
 import { SiteHeader, type HeaderUser } from "@/components/layout/site-header";
 import { SalonClockProvider } from "@/components/shared/salon-clock";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -12,6 +13,7 @@ import { getDemo } from "@/features/demo/store";
 import { getBusinessSettings, getClock } from "@/features/settings/queries";
 import { getSupabaseEnv } from "@/lib/db/env";
 import { createClient } from "@/lib/db/server";
+import { formatDate } from "@/lib/format";
 
 /** Who is signed in; sends anyone who isn't ready to use the app elsewhere. */
 async function getUser(): Promise<HeaderUser> {
@@ -47,6 +49,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     demoMode ? getDemo() : null,
   ]);
 
+  const { deleteAfter } = settings.account;
   return (
     <SalonClockProvider clock={clock}>
       <ToastProvider>
@@ -66,6 +69,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             />
             <SidebarInset>
               <SiteHeader user={user} demo={demo && { changed: demo.changes !== null }} />
+              {deleteAfter && <ClosingNotice lastDay={formatDate(deleteAfter, settings.timeZone)} />}
               {/* SidebarInset is already the <main> landmark; this is its target. */}
               <div id="dashboard-content" className="flex min-w-0 flex-1 flex-col p-4 lg:p-6">
                 {children}
