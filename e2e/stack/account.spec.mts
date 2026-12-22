@@ -11,17 +11,23 @@ const files = (page: Page) => page.getByRole("region", { name: "Your records" })
 test("an owner can take a copy of their records", async ({ page, town }) => {
   await town.signIn(page, "harbor");
   await page.goto("/settings");
+  const owner = await town.owner("harbor");
+  const customers = async () => {
+    const { count } = await owner.from("customers").select("*", { count: "exact", head: true });
+    return count!;
+  };
 
+  // Somebody may book for the first time while this runs, in the tests beside it.
+  const before = await customers();
   const saving = page.waitForEvent("download");
   await files(page).getByRole("button", { name: "Download customers" }).click();
   const saved = await saving;
   expect(saved.suggestedFilename()).toMatch(/^harbor-vine-salon-customers-\d{4}-\d\d-\d\d\.csv$/);
 
-  const { count } = await (await town.owner("harbor"))
-    .from("customers")
-    .select("*", { count: "exact", head: true });
-  const lines = (await readFile(await saved.path(), "utf8")).trimEnd().split("\r\n");
-  expect(lines).toHaveLength(count! + 1);
+  const after = await customers();
+  const [, ...lines] = (await readFile(await saved.path(), "utf8")).trimEnd().split("\r\n");
+  expect(lines.length).toBeGreaterThanOrEqual(before);
+  expect(lines.length).toBeLessThanOrEqual(after);
   expect(lines.some((line) => line.startsWith("Percy O'Neill,"))).toBe(true);
 });
 
