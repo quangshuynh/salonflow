@@ -57,11 +57,12 @@ function Choice({
         type="button"
         onClick={onChoose}
         aria-current={chosen ? "true" : undefined}
-        className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-4 rounded-lg px-3 py-4 text-left outline-none hover:bg-primary/8 focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-primary/25"
+        className="group -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-4 rounded-lg px-3 py-4 text-left outline-none hover:bg-primary/8 focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-primary/25"
       >
         <span
           aria-hidden
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-medium text-primary-text dark:bg-primary/40"
+          // One tint on another would leave the initials too faint to read.
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-medium text-primary-text group-hover:bg-background dark:bg-primary/40 dark:group-hover:bg-primary/40"
         >
           {icon}
         </span>

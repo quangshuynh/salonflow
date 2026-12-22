@@ -130,7 +130,7 @@ function ColumnHeading({ column, closed }: { column: DayColumn; closed: boolean 
   const { member, hours } = column;
   return (
     <div className="sticky top-0 z-20 flex flex-col border-b border-l bg-background px-3 py-2">
-      <h3 className="truncate font-medium">{member.name}</h3>
+      <h2 className="truncate font-medium">{member.name}</h2>
       <p className="text-xs text-muted-foreground tabular-nums">
         {!closed && hours.length > 0 && (
           <span className="block truncate">
@@ -251,7 +251,6 @@ function Block({
     <button
       type="button"
       onClick={() => view(appointment)}
-      aria-label={`${customer.name}, ${service.name}, ${times}, ${APPOINTMENT_STATUS_LABELS[status]}`}
       title={`${customer.name}, ${service.name}, ${times}`}
       className={cn(
         "absolute flex flex-col overflow-hidden rounded-md border px-2 text-left text-xs leading-4 outline-none focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring",
@@ -265,15 +264,27 @@ function Block({
         width: `calc(${100 / lanes}% - 6px)`,
       }}
     >
-      <span className="flex w-full items-center gap-1">
+      {/* All of it, in one go; how much can be seen depends on the length. */}
+      <span className="sr-only">
+        {customer.name}, {service.name}, {times}, {APPOINTMENT_STATUS_LABELS[status]}
+      </span>
+      <span className="flex w-full items-center gap-1" aria-hidden>
         <span className="min-w-0 flex-1 truncate">
           <span className="font-semibold">{customer.name}</span>
           {lines === 1 && ` ${service.name}`}
         </span>
         <Icon className="size-3 shrink-0" />
       </span>
-      {lines > 1 && <span className="w-full truncate">{service.name}</span>}
-      {lines > 2 && <span className="w-full truncate tabular-nums opacity-80">{times}</span>}
+      {lines > 1 && (
+        <span className="w-full truncate" aria-hidden>
+          {service.name}
+        </span>
+      )}
+      {lines > 2 && (
+        <span className="w-full truncate tabular-nums opacity-80" aria-hidden>
+          {times}
+        </span>
+      )}
     </button>
   );
 }

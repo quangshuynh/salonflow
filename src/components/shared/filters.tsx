@@ -246,7 +246,11 @@ export function Pagination({
         {label}
       </FilterLink>
     ) : (
-      <span className="rounded-lg border px-3 py-1.5 text-sm text-muted-foreground opacity-60">
+      <span
+        role="link"
+        aria-disabled
+        className="rounded-lg border px-3 py-1.5 text-sm text-muted-foreground opacity-60"
+      >
         {label}
       </span>
     );

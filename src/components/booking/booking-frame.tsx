@@ -21,12 +21,15 @@ export function BookingFrame({
   return (
     <div data-brand={brand} className="flex min-h-svh flex-col">
       {demo && (
-        <p className="border-b bg-muted px-4 py-2.5 text-center text-sm text-pretty">
+        <aside
+          aria-label="About this demo"
+          className="border-b bg-muted px-4 py-2.5 text-center text-sm text-pretty"
+        >
           This salon is made up, and what you book is kept in this browser only.{" "}
           <Link href={demo.href} className={textLink}>
             {demo.label}
           </Link>
-        </p>
+        </aside>
       )}
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 lg:py-12">{children}</main>
       <footer className="border-t">

@@ -13,13 +13,15 @@ export default function AuthLayout({
         At this size the logo's own wordmark is legible, so it stands alone
         rather than repeating the product name beside it.
       */}
-      <Link
-        href="/"
-        aria-label="SalonFlow home"
-        className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <BrandLogo size={64} decorative className="rounded-xl" />
-      </Link>
+      <header>
+        <Link
+          href="/"
+          aria-label="SalonFlow home"
+          className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <BrandLogo size={64} decorative className="rounded-xl" />
+        </Link>
+      </header>
       <main className="w-full max-w-sm">{children}</main>
     </div>
   );
