@@ -60,9 +60,12 @@ export function CustomerPicker({ value, onChange, onBlur, ref, ...control }: Cus
       onValueChange={(next: CustomerMatch | null) => onChange(next)}
       itemToStringLabel={(customer: CustomerMatch) => customer.name}
       isItemEqualToValue={(a: CustomerMatch, b: CustomerMatch) => a.id === b.id}
-      onOpenChange={(open) => open && search("", 0)}
       onInputValueChange={(text, { reason }) => {
         if (reason === "input-change") search(text);
+      }}
+      onOpenChange={(open, { reason }) => {
+        // Opened by typing, or by pasting a name, it is searching already.
+        if (open && reason !== "input-change") search("", 0);
       }}
     >
       <Combobox.InputGroup
