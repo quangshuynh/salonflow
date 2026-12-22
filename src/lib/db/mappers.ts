@@ -1,3 +1,4 @@
+import { PREVIEW } from "@/features/account/plans";
 import { toBrandColor, toTimeZone } from "@/features/booking/mappers";
 import type { BusinessSettings } from "@/features/settings/types";
 import { getInitials } from "@/lib/utils";
@@ -37,6 +38,8 @@ export type BusinessRow = {
   booking_change_notice_min: number;
   booking_auto_confirm: boolean;
   reminder_lead_min: number | null;
+  subscriptions: { plan: string; staff_limit: number | null } | null;
+  account_closures: { delete_after: string } | null;
 };
 
 export function mapBusiness(row: BusinessRow): BusinessSettings {
@@ -56,6 +59,11 @@ export function mapBusiness(row: BusinessRow): BusinessSettings {
     bookingChangeNoticeMin: row.booking_change_notice_min,
     bookingAutoConfirm: row.booking_auto_confirm,
     reminderLeadMin: row.reminder_lead_min,
+    account: {
+      plan: row.subscriptions?.plan ?? PREVIEW,
+      staffLimit: row.subscriptions?.staff_limit ?? null,
+      deleteAfter: row.account_closures?.delete_after ?? null,
+    },
   };
 }
 

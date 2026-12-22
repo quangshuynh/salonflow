@@ -26,6 +26,7 @@ export const DEMO_BUSINESS: BusinessSettings = {
   bookingChangeNoticeMin: 24 * 60,
   bookingAutoConfirm: false,
   reminderLeadMin: 1440,
+  account: { plan: "preview", staffLimit: null, deleteAfter: null },
 };
 
 const SUNDAY = 0;

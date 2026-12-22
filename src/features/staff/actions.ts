@@ -34,6 +34,10 @@ const NOT_FOUND = "That staff member no longer exists, or isn't yours to change.
 const CHECK_FORM = "Check the form for errors.";
 const INVALID = "Invalid staff member.";
 const SAVE_FAILED = "Couldn't save this. Try again.";
+/** What the database raises for one person more than the plan allows. */
+const LIMIT_REACHED = "staff_limit_reached";
+const TEAM_FULL =
+  "Your team is as big as your plan allows. If somebody no longer works here, take them off the team to make room.";
 const DEMO = "Demo mode: changes to the team aren't saved. Bookings are, so try one of those.";
 
 /** Pages that show the team, or appointments with them. */
@@ -70,6 +74,7 @@ export async function createStaff(values: StaffFormValues): Promise<ActionResult
       .insert({ business_id: await getBusinessId(), name, role, online_booking: onlineBooking })
       .select("id")
       .single();
+    if (error?.message === LIMIT_REACHED) return { error: TEAM_FULL };
     if (error) throw error;
     try {
       await saveServices((data as { id: string }).id, serviceIds);
@@ -126,6 +131,7 @@ export async function setStaffActive(id: string, active: boolean): Promise<Actio
     .eq("id", id)
     .select("id")
     .maybeSingle();
+  if (error?.message === LIMIT_REACHED) return { error: TEAM_FULL };
   if (error) {
     logFailure("staff", "set active", error);
     return { error: SAVE_FAILED };

@@ -20,4 +20,13 @@ export type BusinessSettings = {
   bookingAutoConfirm: boolean;
   /** How long before a visit customers are reminded. Null for not at all. */
   reminderLeadMin: number | null;
+  /** The salon's arrangement with SalonFlow, which it can read but not edit. */
+  account: {
+    /** As in features/account/plans.ts. */
+    plan: string;
+    /** People on the team at one time. Null for as many as they like. */
+    staffLimit: number | null;
+    /** From when everything can be deleted, once somebody has asked for that. */
+    deleteAfter: string | null;
+  };
 };

@@ -10,7 +10,7 @@ import { mapBusiness, type BusinessRow } from "@/lib/db/mappers";
 import { createClient } from "@/lib/db/server";
 
 const COLUMNS =
-  "name, email, phone, address, timezone, slug, about, brand_color, online_booking_enabled, booking_interval_min, booking_min_notice_min, booking_max_advance_days, booking_change_notice_min, booking_auto_confirm, reminder_lead_min";
+  "name, email, phone, address, timezone, slug, about, brand_color, online_booking_enabled, booking_interval_min, booking_min_notice_min, booking_max_advance_days, booking_change_notice_min, booking_auto_confirm, reminder_lead_min, subscriptions(plan, staff_limit), account_closures(delete_after)";
 
 /** Read by nearly every page for its time zone, so once per request. */
 export const getBusinessSettings = cache(async (): Promise<BusinessSettings> => {
@@ -21,7 +21,9 @@ export const getBusinessSettings = cache(async (): Promise<BusinessSettings> => 
   const { data, error } = await supabase.from("businesses").select(COLUMNS).maybeSingle();
   if (error) throw error;
   if (!data) throw new Error("No business found for the current user");
-  return mapBusiness(data as BusinessRow);
+  // A salon has at most one of each, which the client's own guess at the
+  // types can't know.
+  return mapBusiness(data as unknown as BusinessRow);
 });
 
 /** The current instant, as this data source sees it. */

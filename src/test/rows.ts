@@ -34,6 +34,8 @@ export function businessRow(details: Partial<BusinessRow> = {}): BusinessRow {
     booking_change_notice_min: 1440,
     booking_auto_confirm: true,
     reminder_lead_min: 1440,
+    subscriptions: { plan: "preview", staff_limit: null },
+    account_closures: null,
     ...details,
   };
 }

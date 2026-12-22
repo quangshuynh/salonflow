@@ -6,6 +6,7 @@ import { ClosedDays } from "@/components/settings/closed-days";
 import { CustomerEmail } from "@/components/settings/customer-email";
 import { HoursForm } from "@/components/settings/hours-form";
 import { OnlineBookingForm } from "@/components/settings/online-booking-form";
+import { PlanSummary } from "@/components/settings/plan-summary";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { TimeZoneForm } from "@/components/settings/time-zone-form";
 import { PageHeader } from "@/components/shared/page-header";
@@ -13,17 +14,19 @@ import { emailReachesCustomers } from "@/features/notifications/provider";
 import { getSampleEmails } from "@/features/notifications/queries";
 import { getSalonSchedule } from "@/features/scheduling/queries";
 import { getBusinessSettings, getNow } from "@/features/settings/queries";
+import { getStaff } from "@/features/staff/queries";
 import { addDays, timeZones, todayIn, zonedToInstant } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const [settings, now, samples] = await Promise.all([
+  const [settings, now, samples, team] = await Promise.all([
     getBusinessSettings(),
     getNow(),
     getSampleEmails(),
+    getStaff(),
   ]);
-  const { name, email, phone, address, about, timeZone } = settings;
+  const { name, email, phone, address, about, timeZone, account } = settings;
   const today = todayIn(timeZone, now);
   // Closed days can be entered up to two years out; past ones are done with.
   const { hours, closures } = await getSalonSchedule(
@@ -105,6 +108,14 @@ export default async function SettingsPage() {
         description="How SalonFlow looks on this device. Nobody else sees the change."
       >
         <AppearanceForm />
+      </SettingsSection>
+
+      <SettingsSection id="plan" title="Plan" description="What your salon has with SalonFlow.">
+        <PlanSummary
+          plan={account.plan}
+          staffLimit={account.staffLimit}
+          teamSize={team.filter(({ isActive }) => isActive).length}
+        />
       </SettingsSection>
     </div>
   );
