@@ -30,6 +30,12 @@ export type AuthActionResult = {
 const CHECK_FORM = "Check the form for errors.";
 /** What the database raises when somebody belongs to a salon already. */
 const HAS_SALON = "Profile already exists";
+/**
+ * Asked for another email too soon, or for more than the whole project may
+ * send. Which addresses this happens to says who has an account, so nobody
+ * is told; the second case has to be noticed in the log.
+ */
+const TOO_MANY_EMAILS = "over_email_send_rate_limit";
 
 /**
  * A page of ours for a link in an email. Supabase only goes to addresses its
@@ -74,6 +80,7 @@ export async function signUp(values: SignupValues): Promise<AuthActionResult> {
   if (error) {
     const explanation = explain(error);
     if (!explanation) logFailure("auth", "sign up", error);
+    if (error.code === TOO_MANY_EMAILS) return { confirmEmail: true };
     return { error: explanation ?? "Couldn't create your account. Try again." };
   }
 
@@ -118,6 +125,7 @@ export async function requestPasswordReset(values: ForgotPasswordValues): Promis
   if (!error || error.code === "user_not_found") return {};
   const explanation = explain(error);
   if (!explanation) logFailure("auth", "request password reset", error);
+  if (error.code === TOO_MANY_EMAILS) return {};
   return { error: explanation ?? "Couldn't send the email. Try again." };
 }
 

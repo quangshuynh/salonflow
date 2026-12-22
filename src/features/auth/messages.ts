@@ -13,8 +13,6 @@ const EXPLANATIONS: Record<string, string> = {
   same_password: "That's the password you have now. Choose a different one.",
   signup_disabled: "New accounts can't be made at the moment.",
   over_request_rate_limit: "That's a lot of tries in a row. Wait a few minutes, then try again.",
-  over_email_send_rate_limit:
-    "We've sent an email to this address just now. Wait a minute before asking for another.",
 };
 
 /** What the auth service answers when a link or a session is no good any more. */

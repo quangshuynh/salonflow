@@ -88,6 +88,13 @@ describe("signing in", () => {
 });
 
 describe("signing up", () => {
+  it("doesn't say who has an account when it is tried twice", async () => {
+    // Only an address without one is refused, a minute after the first email.
+    connect({ signUp: refused("over_email_send_rate_limit") });
+    expect(await outcome(auth.signUp(signup))).toEqual({ confirmEmail: true });
+    expect(logged).toHaveBeenCalledOnce();
+  });
+
   it("sets the salon up on the clock of whoever is signing up", async () => {
     const { calls } = connect({ signUp: accepted });
     expect(await outcome(auth.signUp({ ...signup, timeZone: "America/Halifax" }))).toEqual({
@@ -156,9 +163,12 @@ describe("a forgotten password", () => {
     expect(await auth.requestPasswordReset({ email: login.email })).toEqual({});
   });
 
-  it("can't be asked for over and over", async () => {
+  it("doesn't say who has one when it is asked for twice, either", async () => {
+    // Only an address with an account gets this answer, a minute after the first.
     connect({ resetPasswordForEmail: refused("over_email_send_rate_limit") });
-    expect((await auth.requestPasswordReset({ email: login.email })).error).toMatch(/wait/i);
+    expect(await auth.requestPasswordReset({ email: login.email })).toEqual({});
+    // The same code means that no email goes out to anybody any more.
+    expect(logged).toHaveBeenCalledOnce();
   });
 });
 
