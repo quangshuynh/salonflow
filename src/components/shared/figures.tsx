@@ -30,7 +30,7 @@ export function Figures({ items, className }: { items: Figure[]; className?: str
           )}
         >
           <dt className="text-sm text-muted-foreground">{label}</dt>
-          <dd className="text-xl font-semibold tracking-tight tabular-nums">{value}</dd>
+          <dd className="text-xl font-semibold tracking-tight">{value}</dd>
           {note && <dd className="text-xs text-muted-foreground">{note}</dd>}
         </div>
       ))}

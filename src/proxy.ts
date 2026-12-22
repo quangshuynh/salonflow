@@ -30,8 +30,8 @@ function startsWithAny(pathname: string, prefixes: string[]): boolean {
  * Server Components can't write cookies, so expired sessions must be
  * refreshed here, before rendering.
  *
- * Without Supabase credentials in .env.local this is a no-op, so the
- * mock-data app keeps working with zero environment setup.
+ * Without Supabase credentials this is a no-op, so the demo keeps working
+ * with zero environment setup.
  */
 export async function proxy(request: NextRequest) {
   const env = getSupabaseEnv();

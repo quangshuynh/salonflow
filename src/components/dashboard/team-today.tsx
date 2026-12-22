@@ -1,4 +1,5 @@
 import { describeDay } from "@/components/calendar/describe-day";
+import { ShareBar } from "@/components/shared/share-bar";
 import type { DayColumn } from "@/features/appointments/calendar";
 import { countOf } from "@/lib/format";
 
@@ -13,7 +14,6 @@ export function TeamToday({ team, closed }: { team: DayColumn[]; closed: boolean
       <ul className="divide-y rounded-xl border">
         {team.map((column) => {
           const { member, placed, bookedMin, workingMin } = column;
-          const share = workingMin > 0 ? Math.min(1, bookedMin / workingMin) : 0;
           return (
             <li key={member.id} className="flex flex-col gap-1.5 px-4 py-3 text-sm">
               <div className="flex items-baseline justify-between gap-3">
@@ -24,9 +24,7 @@ export function TeamToday({ team, closed }: { team: DayColumn[]; closed: boolean
               </div>
               {workingMin > 0 && !closed && (
                 <div className="flex items-center gap-3">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-                    <div className="h-full bg-primary" style={{ width: `${share * 100}%` }} />
-                  </div>
+                  <ShareBar share={bookedMin / workingMin} />
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {countOf(placed.length, "appointment")}
                   </span>

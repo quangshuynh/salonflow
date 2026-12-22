@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Figures } from "@/components/shared/figures";
 import { FilterArea, FilterResults, FilterTabs } from "@/components/shared/filters";
 import { PageHeader } from "@/components/shared/page-header";
+import { ShareBar } from "@/components/shared/share-bar";
 import {
   Table,
   TableBody,
@@ -121,18 +122,6 @@ export default async function ReportsPage({
         </FilterResults>
       </div>
     </FilterArea>
-  );
-}
-
-/** Drawn beside the number it stands for, so it needs no label of its own. */
-function ShareBar({ share }: { share: number }) {
-  return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-primary/15" aria-hidden>
-      <div
-        className="h-full rounded-r-full bg-[var(--chart-3)]"
-        style={{ width: `${Math.min(1, share) * 100}%` }}
-      />
-    </div>
   );
 }
 
