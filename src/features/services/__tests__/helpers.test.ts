@@ -1,30 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { groupServicesByCategory } from "@/features/services/helpers";
-import type { Service } from "@/types";
+import { service } from "@/test/fixtures";
 
-const services: Service[] = [
-  {
-    id: "nails-1",
-    name: "Gel Manicure",
-    category: "nails",
-    durationMin: 45,
-    price: 50,
-  },
-  {
-    id: "hair-1",
-    name: "Haircut",
-    category: "hair",
-    durationMin: 45,
-    price: 55,
-  },
-  {
-    id: "hair-2",
-    name: "Blowout",
-    category: "hair",
-    durationMin: 30,
-    price: 40,
-  },
+const services = [
+  service({ id: "nails-1", name: "Gel Manicure", category: "nails" }),
+  service({ id: "hair-1", name: "Haircut", category: "hair" }),
+  service({ id: "hair-2", name: "Blowout", category: "hair" }),
 ];
 
 describe("groupServicesByCategory", () => {
