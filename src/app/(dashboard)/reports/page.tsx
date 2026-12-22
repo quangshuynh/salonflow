@@ -1,103 +1,211 @@
-import {
-  CalendarCheck,
-  CircleCheck,
-  DollarSign,
-  Receipt,
-} from "lucide-react";
+import type { Metadata } from "next";
+import { ChartColumn } from "lucide-react";
 
-import { RevenueChart } from "@/components/reports/revenue-chart";
-import { StaffPerformanceTable } from "@/components/reports/staff-performance-table";
-import { TopServicesChart } from "@/components/reports/top-services-chart";
+import { TakingsChart } from "@/components/reports/takings-chart";
+import { EmptyState } from "@/components/shared/empty-state";
+import { Figures } from "@/components/shared/figures";
+import { FilterArea, FilterResults, FilterTabs } from "@/components/shared/filters";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { getReport } from "@/features/analytics/queries";
 import {
-  getDailyPerformance,
-  getReportSummary,
-  getStaffPerformance,
-  getTopServices,
+  chartBars,
+  describeChange,
+  REPORT_PERIODS,
+  type ReportDays,
+  type ServicePerformance,
+  type StaffPerformance,
 } from "@/features/analytics/reports";
-import { formatCurrency } from "@/lib/utils";
+import { countOf, formatDays, formatMoney } from "@/lib/format";
+import { oneOf, type SearchParams } from "@/lib/search-params";
 
-export default async function ReportsPage() {
-  const [summary, series, topServices, staffPerformance] = await Promise.all([
-    getReportSummary(),
-    getDailyPerformance(),
-    getTopServices(),
-    getStaffPerformance(),
-  ]);
+export const metadata: Metadata = { title: "Reports" };
+
+const LABELS: Record<ReportDays, string> = { 7: "7 days", 28: "4 weeks", 91: "13 weeks" };
+/** The first is what the page opens with. */
+const CHOICES = [28, 7, 91] as const satisfies readonly ReportDays[];
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const params = await searchParams;
+  const chosen = oneOf(params.days, REPORT_PERIODS.map(String), String(CHOICES[0]));
+  const report = await getReport(Number(chosen) as ReportDays);
+  const { totals, previous } = report;
+  const missed = totals.cancelled + totals.noShows;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Reports"
-        description="Revenue, bookings, and performance for the last 28 days."
+    <FilterArea params={params}>
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title="Reports"
+          description={`${formatDays(report.from, report.to)}${
+            previous ? `, compared with ${formatDays(report.previousFrom, report.previousTo)}` : ""
+          }`}
+        >
+          <FilterTabs
+            name="days"
+            label="Period"
+            value={chosen}
+            options={CHOICES.map((days) => ({ value: String(days), label: LABELS[days] }))}
+          />
+        </PageHeader>
+
+        <FilterResults className="flex flex-col gap-8">
+          <Figures
+            items={[
+              {
+                label: "Takings",
+                value: formatMoney(totals.revenue),
+                note: describeChange(totals.revenue, previous?.revenue, formatMoney),
+              },
+              {
+                label: "Visits",
+                value: totals.completed,
+                note: describeChange(totals.completed, previous?.completed, String),
+              },
+              {
+                label: "Average visit",
+                value: totals.averageTicket === null ? "None yet" : formatMoney(totals.averageTicket),
+                note: describeChange(totals.averageTicket, previous?.averageTicket, (value) =>
+                  formatMoney(Math.round(value))
+                ),
+              },
+              {
+                label: "Booked online",
+                value: totals.completed > 0 ? percent(totals.online / totals.completed) : "None yet",
+                note: "Of completed visits",
+              },
+              {
+                label: "Cancelled or missed",
+                value: missed,
+                note: `${totals.cancelled} cancelled, ${countOf(totals.noShows, "no-show")}`,
+              },
+            ]}
+          />
+
+          {totals.completed === 0 ? (
+            <EmptyState
+              icon={ChartColumn}
+              title="Nothing completed in this period"
+              description="Mark visits as completed from the calendar, and what they brought in shows up here."
+            />
+          ) : (
+            <>
+              <section aria-labelledby="takings" className="flex flex-col gap-3">
+                <h2 id="takings" className="font-medium">
+                  Takings by {report.daily.length > 31 ? "week" : "day"}
+                </h2>
+                <TakingsChart bars={chartBars(report.daily)} />
+              </section>
+              <div className="grid items-start gap-8 xl:grid-cols-2 xl:gap-6">
+                <Services services={report.services} />
+                <Staff staff={report.staff} />
+              </div>
+            </>
+          )}
+        </FilterResults>
+      </div>
+    </FilterArea>
+  );
+}
+
+/** Drawn beside the number it stands for, so it needs no label of its own. */
+function ShareBar({ share }: { share: number }) {
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-primary/15" aria-hidden>
+      <div
+        className="h-full rounded-r-full bg-[var(--chart-3)]"
+        style={{ width: `${Math.min(1, share) * 100}%` }}
       />
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Revenue"
-          value={formatCurrency(summary.revenue)}
-          hint="Last 28 days"
-          icon={DollarSign}
-        />
-        <StatCard
-          title="Appointments"
-          value={String(summary.appointments)}
-          hint="Last 28 days"
-          icon={CalendarCheck}
-        />
-        <StatCard
-          title="Average ticket"
-          value={formatCurrency(summary.avgTicket)}
-          hint="Revenue per appointment"
-          icon={Receipt}
-        />
-        <StatCard
-          title="Completion rate"
-          value={`${Math.round(summary.completionRate * 100)}%`}
-          hint="Of finished appointments"
-          icon={CircleCheck}
-        />
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Daily revenue</CardTitle>
-          <CardDescription>Last 28 days.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <RevenueChart data={series} />
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Top services</CardTitle>
-            <CardDescription>By booked revenue, all time.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <TopServicesChart data={topServices} />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Staff performance</CardTitle>
-            <CardDescription>Bookings and booked revenue.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <StaffPerformanceTable data={staffPerformance} />
-          </CardContent>
-        </Card>
-      </div>
     </div>
+  );
+}
+
+function Services({ services }: { services: ServicePerformance[] }) {
+  const most = Math.max(...services.map(({ revenue }) => revenue), 1);
+  return (
+    <section aria-labelledby="services" className="flex min-w-0 flex-col gap-2">
+      <h2 id="services" className="font-medium">
+        Services
+      </h2>
+      <div className="overflow-hidden rounded-xl border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-full pl-4">Service</TableHead>
+              <TableHead className="text-right">Visits</TableHead>
+              <TableHead className="pr-4 text-right">Takings</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {services.map(({ id, name, bookings, revenue }) => (
+              <TableRow key={id}>
+                <TableCell className="max-w-0 pl-4">
+                  <span className="mb-1 block truncate font-medium">{name}</span>
+                  <ShareBar share={revenue / most} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{bookings}</TableCell>
+                <TableCell className="pr-4 text-right font-medium tabular-nums">
+                  {formatMoney(revenue)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+function Staff({ staff }: { staff: StaffPerformance[] }) {
+  return (
+    <section aria-labelledby="staff" className="flex min-w-0 flex-col gap-2">
+      <h2 id="staff" className="font-medium">
+        Staff
+      </h2>
+      <div className="overflow-hidden rounded-xl border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-full pl-4">Person</TableHead>
+              <TableHead className="text-right">
+                <span title="Share of their working hours that was booked">Hours booked</span>
+              </TableHead>
+              <TableHead className="text-right">Visits</TableHead>
+              <TableHead className="pr-4 text-right">Takings</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {staff.map(({ member, bookings, revenue, bookedMin, workingMin }) => (
+              <TableRow key={member.id}>
+                <TableCell className="max-w-0 pl-4">
+                  <span className="mb-1 block truncate font-medium">{member.name}</span>
+                  {workingMin > 0 && <ShareBar share={bookedMin / workingMin} />}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {workingMin > 0 ? percent(bookedMin / workingMin) : "Off"}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{bookings}</TableCell>
+                <TableCell className="pr-4 text-right font-medium tabular-nums">
+                  {formatMoney(revenue)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
   );
 }

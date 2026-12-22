@@ -1,188 +1,99 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  CalendarClock,
-  CalendarPlus,
-  Clock,
-  DollarSign,
-  UserPlus,
-} from "lucide-react";
+import { CalendarPlus } from "lucide-react";
 
+import { NewAppointmentButton } from "@/components/appointments/appointment-desk";
+import { AppointmentList } from "@/components/appointments/appointment-list";
+import { RequestList } from "@/components/dashboard/request-list";
+import { SetupChecklist } from "@/components/dashboard/setup-checklist";
+import { TeamToday } from "@/components/dashboard/team-today";
+import { BookingLink } from "@/components/settings/booking-link";
 import { EmptyState } from "@/components/shared/empty-state";
-import { StatCard } from "@/components/shared/stat-card";
-import { StatusBadge } from "@/components/dashboard/status-badge";
+import { Figures } from "@/components/shared/figures";
+import { KeepFresh } from "@/components/shared/keep-fresh";
 import { PageHeader } from "@/components/shared/page-header";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  getDashboardStats,
-  getTopServicesToday,
-} from "@/features/analytics/queries";
-import { getTodaysAppointments } from "@/features/appointments/queries";
-import { formatCurrency, formatTime, getInitials } from "@/lib/utils";
+import { getToday } from "@/features/analytics/queries";
+import { getBookingOptions } from "@/features/appointments/options";
+import { bookingPath } from "@/features/booking/paths";
+import { getSalonSchedule } from "@/features/scheduling/queries";
+import { getBusinessSettings, getNow } from "@/features/settings/queries";
+import { setupSteps } from "@/features/settings/setup";
+import { formatDay, formatMoney } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
-  const [stats, appointments, topServices] = await Promise.all([
-    getDashboardStats(),
-    getTodaysAppointments(),
-    getTopServicesToday(),
+  const now = await getNow();
+  const [today, settings, options, { hours }] = await Promise.all([
+    getToday(),
+    getBusinessSettings(),
+    getBookingOptions(),
+    getSalonSchedule(now, now),
   ]);
+  const { summary, closed } = today;
+  const listed = today.appointments.filter(({ status }) => status !== "cancelled");
+  const date = formatDay(today.date, "long");
 
   return (
     <div className="flex flex-col gap-6">
+      <KeepFresh />
       <PageHeader
-        title="Dashboard"
-        description="Overview of today's appointments, revenue, and activity."
+        title="Today"
+        description={
+          closed ? `${date}. Closed${closed.reason ? ` for ${closed.reason}` : ""}.` : date
+        }
       >
-        <Button nativeButton={false} render={<Link href="/calendar" />}>
-          <CalendarPlus data-icon="inline-start" />
-          New appointment
-        </Button>
+        <NewAppointmentButton />
       </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Revenue today"
-          value={formatCurrency(stats.revenueToday)}
-          hint="From completed appointments"
-          icon={DollarSign}
-        />
-        <StatCard
-          title="Appointments today"
-          value={String(stats.appointmentsToday)}
-          hint="Excluding cancellations"
-          icon={CalendarClock}
-        />
-        <StatCard
-          title="Still to come"
-          value={String(stats.upcomingToday)}
-          hint="Later today"
-          icon={Clock}
-        />
-        <StatCard
-          title="New customers"
-          value={String(stats.newCustomersThisWeek)}
-          hint="In the last 7 days"
-          icon={UserPlus}
-        />
-      </div>
+      <SetupChecklist steps={setupSteps({ settings, hours, ...options })} />
+      {today.requests.length > 0 && <RequestList requests={today.requests} />}
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <CardTitle>Today&apos;s schedule</CardTitle>
-            <CardDescription>
-              All appointments booked for today, in order.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {appointments.length === 0 ? (
-              <EmptyState
-                icon={CalendarClock}
-                title="Nothing booked today"
-                description="Today's appointments will appear here as they're booked."
-              >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  nativeButton={false}
-                  render={<Link href="/calendar" />}
-                >
-                  Open the calendar
-                </Button>
-              </EmptyState>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-24">Time</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead className="hidden sm:table-cell">
-                      Service
-                    </TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Staff
-                    </TableHead>
-                    <TableHead className="text-right">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {appointments.map((appointment) => (
-                    <TableRow key={appointment.id}>
-                      <TableCell className="font-medium tabular-nums">
-                        {formatTime(appointment.startsAt)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Avatar className="size-7">
-                            <AvatarFallback className="text-xs" aria-hidden>
-                              {getInitials(appointment.customer.name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span>{appointment.customer.name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden text-muted-foreground sm:table-cell">
-                        {appointment.service.name}
-                      </TableCell>
-                      <TableCell className="hidden text-muted-foreground md:table-cell">
-                        {appointment.staff.name}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <StatusBadge status={appointment.status} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+      <Figures
+        items={[
+          { label: "Appointments", value: summary.appointments },
+          { label: "Still to come", value: summary.toCome },
+          { label: "Taken so far", value: formatMoney(summary.revenue) },
+          { label: "Still booked", value: formatMoney(summary.stillBooked) },
+          { label: "New customers", value: today.newCustomers, note: "In the last 7 days" },
+        ]}
+      />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Top services today</CardTitle>
-            <CardDescription>Ranked by booked revenue.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {topServices.length === 0 && (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                No services booked today yet.
-              </p>
-            )}
-            {topServices.map(({ service, bookings, revenue }) => (
-              <div
-                key={service.id}
-                className="flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{service.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {bookings} {bookings === 1 ? "booking" : "bookings"}
-                  </p>
-                </div>
-                <span className="text-sm font-medium tabular-nums">
-                  {formatCurrency(revenue)}
-                </span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+      <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
+        <section aria-labelledby="schedule" className="flex min-w-0 flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 id="schedule" className="font-medium">
+              Schedule
+            </h2>
+            <Link
+              href="/calendar"
+              className="rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              Open the calendar
+            </Link>
+          </div>
+          {listed.length > 0 ? (
+            <AppointmentList appointments={listed} />
+          ) : (
+            <EmptyState
+              icon={CalendarPlus}
+              title="Nothing booked today"
+              description="Walk-ins and phone bookings can be added as they come."
+            />
+          )}
+        </section>
+
+        <div className="flex flex-col gap-6">
+          <TeamToday team={today.team} closed={closed !== null} />
+          {settings.onlineBookingEnabled && settings.slug && (
+            <section aria-labelledby="booking-page" className="flex flex-col gap-2">
+              <h2 id="booking-page" className="font-medium">
+                Your booking page
+              </h2>
+              <BookingLink path={bookingPath(settings.slug)} />
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );
