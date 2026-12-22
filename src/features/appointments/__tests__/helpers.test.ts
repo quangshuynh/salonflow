@@ -1,84 +1,119 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  filterAppointmentsForDay,
-  isSameLocalDay,
+  groupByDay,
+  offHours,
+  placeOnDay,
+  visibleHours,
 } from "@/features/appointments/helpers";
-import type { AppointmentWithRelations } from "@/types";
+import { appointment } from "@/test/fixtures";
+import type { AppointmentStatus } from "@/types";
 
-function appointment(id: string, startsAt: Date): AppointmentWithRelations {
-  return {
+const LA = "America/Los_Angeles";
+
+/** An appointment on June 16 in Los Angeles, from and to minutes past midnight. */
+function at(id: string, from: number, to: number, status: AppointmentStatus = "confirmed") {
+  const midnight = Date.parse("2026-06-16T07:00:00Z");
+  return appointment({
     id,
-    customerId: "customer-1",
-    staffId: "staff-1",
-    serviceId: "service-1",
-    startsAt: startsAt.toISOString(),
-    endsAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
-    status: "confirmed",
-    customer: {
-      id: "customer-1",
-      name: "Avery Lee",
-      email: "avery@example.com",
-      phone: "555-0100",
-      createdAt: "2026-01-01T12:00:00.000Z",
-      lastVisit: null,
-      totalVisits: 0,
-      totalSpent: 0,
-    },
-    staff: {
-      id: "staff-1",
-      name: "Jordan Kim",
-      role: "stylist",
-      initials: "JK",
-    },
-    service: {
-      id: "service-1",
-      name: "Haircut",
-      category: "hair",
-      durationMin: 30,
-      price: 50,
-    },
-  };
+    status,
+    startsAt: new Date(midnight + from * 60_000).toISOString(),
+    endsAt: new Date(midnight + to * 60_000).toISOString(),
+  });
 }
 
-describe("appointment date helpers", () => {
-  it("matches dates that fall on the same local calendar day", () => {
-    expect(
-      isSameLocalDay(
-        new Date(2026, 4, 12, 8, 0),
-        new Date(2026, 4, 12, 17, 30)
-      )
-    ).toBe(true);
+describe("groupByDay", () => {
+  it("uses the salon's calendar, not the reader's or UTC's", () => {
+    // 9 PM on the 16th in Los Angeles is already the 17th in UTC.
+    const evening = appointment({ id: "evening", startsAt: "2026-06-17T04:00:00.000Z" });
+    const morning = appointment({ id: "morning", startsAt: "2026-06-17T16:00:00.000Z" });
+    const days = groupByDay([evening, morning], LA);
+    expect(days.map(({ date, appointments }) => [date, appointments.map(({ id }) => id)])).toEqual([
+      ["2026-06-16", ["evening"]],
+      ["2026-06-17", ["morning"]],
+    ]);
+  });
+});
+
+describe("placeOnDay", () => {
+  const lanes = (list: ReturnType<typeof at>[]) =>
+    placeOnDay(list, "2026-06-16", LA).map(({ appointment: { id }, lane, lanes: of }) => [
+      id,
+      lane,
+      of,
+    ]);
+
+  it("measures from midnight on the salon's clock", () => {
+    const [placed] = placeOnDay([at("a", 600, 645)], "2026-06-16", LA);
+    expect(placed).toMatchObject({ startsMin: 600, endsMin: 645 });
   });
 
-  it("does not match adjacent local calendar days", () => {
-    expect(
-      isSameLocalDay(
-        new Date(2026, 4, 12, 23, 59),
-        new Date(2026, 4, 13, 0, 0)
-      )
-    ).toBe(false);
-  });
-
-  it("filters appointments to the requested local day", () => {
-    const targetDay = new Date(2026, 4, 12, 12, 0);
-    const matching = appointment("matching", new Date(2026, 4, 12, 10, 0));
-    const other = appointment("other", new Date(2026, 4, 13, 10, 0));
-
-    expect(filterAppointmentsForDay([matching, other], targetDay)).toEqual([
-      matching,
+  it("gives the full width to appointments that only touch", () => {
+    expect(lanes([at("a", 600, 660), at("b", 660, 720)])).toEqual([
+      ["a", 0, 1],
+      ["b", 0, 1],
     ]);
   });
 
-  it("sorts the selected day's appointments chronologically", () => {
-    const targetDay = new Date(2026, 4, 12, 12, 0);
-    const afternoon = appointment("afternoon", new Date(2026, 4, 12, 15, 0));
-    const morning = appointment("morning", new Date(2026, 4, 12, 9, 0));
+  it("puts overlapping ones side by side", () => {
+    expect(lanes([at("a", 600, 660), at("b", 630, 690)])).toEqual([
+      ["a", 0, 2],
+      ["b", 1, 2],
+    ]);
+  });
 
+  it("reuses a lane once it is free, within the same clash", () => {
+    // a runs past both b and c, which don't meet each other.
+    expect(lanes([at("a", 600, 720), at("b", 610, 640), at("c", 650, 700)])).toEqual([
+      ["a", 0, 2],
+      ["b", 1, 2],
+      ["c", 1, 2],
+    ]);
+  });
+
+  it("doesn't let a clash in the morning squeeze the afternoon", () => {
+    expect(lanes([at("a", 600, 660), at("b", 630, 690), at("c", 900, 960)])[2]).toEqual([
+      "c",
+      0,
+      1,
+    ]);
+  });
+
+  it("cuts off what runs past midnight", () => {
+    const [placed] = placeOnDay([at("late", 1400, 1500)], "2026-06-16", LA);
+    expect(placed.endsMin).toBe(1440);
+    const [rest] = placeOnDay([at("late", 1400, 1500)], "2026-06-17", LA);
+    expect(rest).toMatchObject({ startsMin: 0, endsMin: 60 });
+  });
+});
+
+describe("visibleHours", () => {
+  it("covers opening hours and anything booked outside them", () => {
+    expect(visibleHours([{ startsMin: 570, endsMin: 1080 }], [])).toEqual({ from: 9, to: 18 });
     expect(
-      filterAppointmentsForDay([afternoon, morning], targetDay).map(
-        ({ id }) => id
-      )
-    ).toEqual(["morning", "afternoon"]);
+      visibleHours([{ startsMin: 570, endsMin: 1080 }], [{ startsMin: 440, endsMin: 1100 }])
+    ).toEqual({ from: 7, to: 19 });
+  });
+
+  it("shows an ordinary day when the salon is closed", () => {
+    expect(visibleHours([], [])).toEqual({ from: 9, to: 18 });
+  });
+});
+
+describe("offHours", () => {
+  it("is everything somebody isn't working", () => {
+    const work = [
+      { startsMin: 600, endsMin: 780 },
+      { startsMin: 810, endsMin: 1080 },
+    ];
+    expect(offHours(work, 540, 1140)).toEqual([
+      { startsMin: 540, endsMin: 600 },
+      { startsMin: 780, endsMin: 810 },
+      { startsMin: 1080, endsMin: 1140 },
+    ]);
+  });
+
+  it("is the whole day on a day off", () => {
+    expect(offHours([], 540, 1080)).toEqual([{ startsMin: 540, endsMin: 1080 }]);
   });
 });

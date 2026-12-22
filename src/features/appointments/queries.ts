@@ -1,53 +1,306 @@
 import "server-only";
 
-import { filterAppointmentsForDay } from "@/features/appointments/helpers";
+import { cache } from "react";
+import { z } from "zod";
+
+import {
+  calendarRange,
+  dayColumns,
+  type CalendarDay,
+  type CalendarView,
+} from "@/features/appointments/calendar";
+import { historyOf } from "@/features/demo/changes";
+import { getDemo, type Demo } from "@/features/demo/store";
+import { getSalonSchedule } from "@/features/scheduling/queries";
+import { getBusinessSettings, getNow } from "@/features/settings/queries";
+import { getStaff } from "@/features/staff/queries";
 import { getSupabaseEnv } from "@/lib/db/env";
 import {
+  mapAppointmentEvent,
   mapAppointmentWithRelations,
+  type AppointmentEventRow,
   type AppointmentJoinedRow,
 } from "@/lib/db/mappers";
-import {
-  MOCK_APPOINTMENTS,
-  MOCK_CUSTOMERS,
-  MOCK_SERVICES,
-  MOCK_STAFF,
-} from "@/lib/mock-data";
+import { readAllRows } from "@/lib/db/rows";
+import { anyColumnContains, matchesText } from "@/lib/db/search";
 import { createClient } from "@/lib/db/server";
-import type { AppointmentWithRelations } from "@/types";
+import { addDays, todayIn, toZoned, zonedToInstant, type LocalDate } from "@/lib/time";
+import type {
+  Appointment,
+  AppointmentEvent,
+  AppointmentStatus,
+  AppointmentWithRelations,
+} from "@/types";
 
-/** Joins the mock tables in memory — the demo-mode data source. */
-export function getMockAppointmentsWithRelations(): AppointmentWithRelations[] {
-  return MOCK_APPOINTMENTS.flatMap((appointment) => {
-    const customer = MOCK_CUSTOMERS.find((c) => c.id === appointment.customerId);
-    const staff = MOCK_STAFF.find((s) => s.id === appointment.staffId);
-    const service = MOCK_SERVICES.find((s) => s.id === appointment.serviceId);
-    if (!customer || !staff || !service) return [];
-    return [{ ...appointment, customer, staff, service }];
+const JOINED = "*, customer:customers!inner(*), staff:staff(*), service:services(*)";
+
+/** Joins the demo's lists in memory, as the database does for a real salon. */
+function withRelations(demo: Demo, appointments: Appointment[]): AppointmentWithRelations[] {
+  const customers = new Map(demo.customers.map((item) => [item.id, item]));
+  const staff = new Map(demo.team.map((item) => [item.id, item]));
+  const services = new Map(demo.services.map((item) => [item.id, item]));
+  return appointments.flatMap((appointment) => {
+    const customer = customers.get(appointment.customerId);
+    const member = staff.get(appointment.staffId);
+    const service = services.get(appointment.serviceId);
+    return customer && member && service
+      ? [{ ...appointment, customer, staff: member, service }]
+      : [];
   });
 }
 
-export function filterMockAppointments(
-  predicate: (appointment: AppointmentWithRelations) => boolean
-): AppointmentWithRelations[] {
-  return getMockAppointmentsWithRelations().filter(predicate);
+/** Everything starting from `from` up to, not including, `to`; earliest first. */
+export const getAppointmentsBetween = cache(async function getAppointmentsBetween(
+  from: number,
+  to: number
+): Promise<AppointmentWithRelations[]> {
+  const start = new Date(from).toISOString();
+  const end = new Date(to).toISOString();
+
+  if (!getSupabaseEnv()) {
+    const demo = await getDemo();
+    return withRelations(
+      demo,
+      demo.appointments.filter(({ startsAt }) => startsAt >= start && startsAt < end)
+    );
+  }
+
+  const supabase = await createClient();
+  const rows = await readAllRows<AppointmentJoinedRow>((first, last) =>
+    supabase
+      .from("appointments")
+      .select(JOINED, { count: "exact" })
+      .gte("starts_at", start)
+      .lt("starts_at", end)
+      .order("starts_at")
+      .order("id")
+      .range(first, last)
+  );
+  return rows.map(mapAppointmentWithRelations);
+});
+
+/** One appointment, or null if there isn't one the caller may see. */
+export async function getAppointment(id: string): Promise<AppointmentWithRelations | null> {
+  if (!getSupabaseEnv()) {
+    const demo = await getDemo();
+    return withRelations(demo, demo.appointments.filter((item) => item.id === id))[0] ?? null;
+  }
+
+  // An address can hold anything, and the database would call it an error.
+  if (!z.uuid().safeParse(id).success) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("appointments")
+    .select(JOINED)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? mapAppointmentWithRelations(data as AppointmentJoinedRow) : null;
 }
 
-export async function getAppointmentsWithRelations(): Promise<
-  AppointmentWithRelations[]
-> {
-  if (!getSupabaseEnv()) return getMockAppointmentsWithRelations();
+/** Everything on `days` dates of the salon's own calendar, starting with `date`. */
+export async function getAppointmentsOn(
+  date: LocalDate,
+  days = 1
+): Promise<AppointmentWithRelations[]> {
+  const { timeZone } = await getBusinessSettings();
+  return getAppointmentsBetween(
+    zonedToInstant(date, 0, timeZone),
+    zonedToInstant(addDays(date, days), 0, timeZone)
+  );
+}
+
+export type Calendar = {
+  /** The date it is opened on, and today where the salon is. */
+  date: LocalDate;
+  today: LocalDate;
+  days: (CalendarDay & { date: LocalDate })[];
+};
+
+/** A day or a week of the salon, laid out by person. */
+export async function getCalendar({
+  date: asked,
+  view,
+  staffId,
+  appointmentId,
+}: {
+  /** Without one: the day of `appointmentId`, or else today. */
+  date: LocalDate | null;
+  view: CalendarView;
+  /** Only this person's column. */
+  staffId: string | null;
+  appointmentId?: string;
+}): Promise<Calendar> {
+  const [{ timeZone }, now, linked] = await Promise.all([
+    getBusinessSettings(),
+    getNow(),
+    !asked && appointmentId ? getAppointment(appointmentId) : null,
+  ]);
+  const today = todayIn(timeZone, now);
+  const date = asked ?? (linked ? toZoned(Date.parse(linked.startsAt), timeZone).date : today);
+  const { from, days } = calendarRange(date, view);
+
+  const [appointments, schedule, team] = await Promise.all([
+    getAppointmentsOn(from, days),
+    getSalonSchedule(
+      zonedToInstant(from, 0, timeZone),
+      zonedToInstant(addDays(from, days), 0, timeZone)
+    ),
+    getStaff(),
+  ]);
+  const shown = staffId ? team.filter(({ id }) => id === staffId) : team;
+  return {
+    date,
+    today,
+    days: Array.from({ length: days }, (_, index) => {
+      const day = addDays(from, index);
+      return {
+        date: day,
+        ...dayColumns({ date: day, timeZone, team: shown, schedule, appointments }),
+      };
+    }),
+  };
+}
+
+export async function getTodaysAppointments(): Promise<AppointmentWithRelations[]> {
+  const [{ timeZone }, now] = await Promise.all([getBusinessSettings(), getNow()]);
+  return getAppointmentsOn(todayIn(timeZone, now));
+}
+
+/** Requests made online that nobody has answered yet, soonest first. */
+export async function getOpenRequests(): Promise<AppointmentWithRelations[]> {
+  if (!getSupabaseEnv()) {
+    const demo = await getDemo();
+    const now = new Date(demo.now).toISOString();
+    return withRelations(
+      demo,
+      demo.appointments.filter(({ status, startsAt }) => status === "pending" && startsAt > now)
+    );
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("appointments")
-    .select("*, customer:customers(*), staff:staff(*), service:services(*)")
-    .order("starts_at");
+    .select(JOINED)
+    .eq("status", "pending")
+    .gte("starts_at", new Date().toISOString())
+    .order("starts_at")
+    .limit(100);
   if (error) throw error;
   return (data as AppointmentJoinedRow[]).map(mapAppointmentWithRelations);
 }
 
-export async function getTodaysAppointments(): Promise<
-  AppointmentWithRelations[]
-> {
-  return filterAppointmentsForDay(await getAppointmentsWithRelations(), new Date());
+export type AppointmentSearch = {
+  when: "upcoming" | "past";
+  status: AppointmentStatus | null;
+  staffId: string | null;
+  /** Part of a customer's name, email, or phone number. */
+  text: string;
+  /** From 1. */
+  page: number;
+};
+
+export type AppointmentPage = {
+  appointments: AppointmentWithRelations[];
+  total: number;
+  pageSize: number;
+};
+
+const PAGE_SIZE = 25;
+
+/** One page of the appointment list, soonest first, or latest first for the past. */
+export async function searchAppointments(
+  search: AppointmentSearch
+): Promise<AppointmentPage> {
+  const [{ timeZone }, now] = await Promise.all([getBusinessSettings(), getNow()]);
+  // Today counts as upcoming until it is over, finished appointments included.
+  const today = new Date(zonedToInstant(todayIn(timeZone, now), 0, timeZone)).toISOString();
+  const upcoming = search.when === "upcoming";
+  const first = (Math.max(search.page, 1) - 1) * PAGE_SIZE;
+
+  if (!getSupabaseEnv()) {
+    const demo = await getDemo();
+    const found = withRelations(
+      demo,
+      demo.appointments.filter(
+        ({ startsAt, status, staffId }) =>
+          (upcoming ? startsAt >= today : startsAt < today) &&
+          (!search.status || status === search.status) &&
+          (!search.staffId || staffId === search.staffId)
+      )
+    ).filter(({ customer }) =>
+      matchesText(search.text, [customer.name, customer.email, customer.phone])
+    );
+    if (!upcoming) found.reverse();
+    return {
+      appointments: found.slice(first, first + PAGE_SIZE),
+      total: found.length,
+      pageSize: PAGE_SIZE,
+    };
+  }
+
+  const supabase = await createClient();
+  let query = supabase.from("appointments").select(JOINED, { count: "exact" });
+  query = upcoming ? query.gte("starts_at", today) : query.lt("starts_at", today);
+  if (search.status) query = query.eq("status", search.status);
+  if (search.staffId) query = query.eq("staff_id", search.staffId);
+  const text = anyColumnContains(["name", "email", "phone"], search.text);
+  if (text) query = query.or(text, { referencedTable: "customer" });
+
+  const { data, error, count } = await query
+    .order("starts_at", { ascending: upcoming })
+    .order("id")
+    .range(first, first + PAGE_SIZE - 1);
+  // PGRST103: asked for a page past the end, after someone else's change.
+  if (error && error.code !== "PGRST103") throw error;
+  return {
+    appointments: ((data ?? []) as AppointmentJoinedRow[]).map(mapAppointmentWithRelations),
+    total: count ?? 0,
+    pageSize: PAGE_SIZE,
+  };
+}
+
+/** Every appointment one customer has made, latest first. */
+export async function getCustomerAppointments(
+  customerId: string
+): Promise<AppointmentWithRelations[]> {
+  if (!getSupabaseEnv()) {
+    const demo = await getDemo();
+    return withRelations(
+      demo,
+      demo.appointments.filter((item) => item.customerId === customerId)
+    ).reverse();
+  }
+
+  const supabase = await createClient();
+  const rows = await readAllRows<AppointmentJoinedRow>((first, last) =>
+    supabase
+      .from("appointments")
+      .select(JOINED, { count: "exact" })
+      .eq("customer_id", customerId)
+      .order("starts_at", { ascending: false })
+      .order("id")
+      .range(first, last)
+  );
+  return rows.map(mapAppointmentWithRelations);
+}
+
+/** What has happened to an appointment, oldest first. */
+export async function getAppointmentHistory(
+  appointmentId: string
+): Promise<AppointmentEvent[]> {
+  if (!getSupabaseEnv()) {
+    const { changes, now } = await getDemo();
+    return historyOf(appointmentId, changes, now);
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("appointment_events")
+    .select("*, member:profiles(full_name)")
+    .eq("appointment_id", appointmentId)
+    .order("id")
+    .limit(200);
+  if (error) throw error;
+  return (data as AppointmentEventRow[]).map(mapAppointmentEvent);
 }

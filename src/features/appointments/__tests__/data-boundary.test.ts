@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AppointmentJoinedRow } from "@/lib/db/mappers";
-import { MOCK_APPOINTMENTS, MOCK_CUSTOMERS, MOCK_SERVICES, MOCK_STAFF } from "@/lib/mock-data";
+import { recordingClient, rows, type Answer } from "@/test/recording-client";
+import { appointmentRow, businessRow, customerRow, IDS, serviceRow, staffRow } from "@/test/rows";
 
 /**
  * How the appointment data path interprets the database's answers. That RLS
@@ -15,217 +15,145 @@ vi.mock("@/lib/db/server", () => ({ createClient: vi.fn() }));
 
 const { revalidatePath } = await import("next/cache");
 const { createClient } = await import("@/lib/db/server");
-const { getAppointmentsWithRelations, getTodaysAppointments } = await import(
-  "@/features/appointments/queries"
-);
-const { createAppointment, updateAppointmentStatus } = await import(
-  "@/features/appointments/actions"
-);
+const { getAppointmentsBetween, getAppointmentsOn, getTodaysAppointments, searchAppointments } =
+  await import("@/features/appointments/queries");
+const {
+  createAppointment,
+  getFreeTimes,
+  loadAppointment,
+  moveAppointment,
+  saveAppointmentNote,
+  updateAppointmentStatus,
+} = await import("@/features/appointments/actions");
 
 const supabase = vi.mocked(createClient);
 const revalidate = vi.mocked(revalidatePath);
 
-const OWN_BUSINESS = "11111111-1111-4111-8111-111111111111";
-const OTHER_BUSINESS = "22222222-2222-4222-8222-222222222222";
-const CUSTOMER = "c1111111-1111-4111-8111-111111111111";
-const STAFF = "d1111111-1111-4111-8111-111111111111";
-const SERVICE = "e1111111-1111-4111-8111-111111111111";
-const APPOINTMENT = "a1111111-1111-4111-8111-111111111111";
-
-function futureDate(): string {
-  const date = new Date();
-  date.setDate(date.getDate() + 7);
-  return date.toISOString().slice(0, 10);
-}
-
+/** A Tuesday, 1 PM in Los Angeles. */
+const NOW = Date.parse("2026-06-16T20:00:00Z");
+/** Thursday at 10 AM there. */
 const BOOKING = {
-  customerId: CUSTOMER,
-  staffId: STAFF,
-  serviceId: SERVICE,
-  date: futureDate(),
+  customerId: IDS.customer,
+  staffId: IDS.staff,
+  serviceId: IDS.service,
+  date: "2026-06-18",
   time: "10:00",
 };
+const OPEN_DAILY = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+  weekday,
+  starts_min: 540,
+  ends_min: 1080,
+}));
 
-type Result = { data: unknown; error: unknown };
-type Call = { table: string; method: string; args: unknown[] };
+/** A salon open 9 to 6 every day with one stylist and nothing booked. */
+const salon = {
+  businesses: { data: businessRow(), error: null },
+  services: rows([serviceRow()]),
+  staff: rows([staffRow()]),
+  business_hours: rows(OPEN_DAILY),
+  staff_hours: rows([]),
+  staff_breaks: rows([]),
+  staff_time_off: rows([]),
+  business_closures: rows([]),
+  profiles: { data: { business_id: IDS.business }, error: null },
+};
+const NONE = rows([]);
+const SAVED: Answer = { data: { id: IDS.appointment }, error: null };
 
-/**
- * A client that answers per table in PostgREST's `{ data, error }` shape and
- * records every builder call, so a test can assert what was actually sent.
- * An array answers successive statements against the same table in order.
- */
-function recordingClient(perTable: Record<string, Result | Result[]>) {
-  const calls: Call[] = [];
-  const queues = new Map(
-    Object.entries(perTable).map(([table, entry]) => [
-      table,
-      Array.isArray(entry) ? [...entry] : null,
-    ])
-  );
-
-  const from = (table: string) => {
-    const queued = queues.get(table);
-    const answer =
-      (queued ? queued.shift() : (perTable[table] as Result | undefined)) ?? {
-        data: null,
-        error: null,
-      };
-    const result = Promise.resolve(answer);
-    const chain: Record<string, unknown> = {};
-    for (const method of ["select", "insert", "update", "delete", "eq", "order"]) {
-      chain[method] = (...args: unknown[]) => {
-        calls.push({ table, method, args });
-        return chain;
-      };
-    }
-    chain.maybeSingle = () => result;
-    chain.single = () => result;
-    chain.then = (...args: Parameters<typeof result.then>) => result.then(...args);
-    return chain;
-  };
-
-  const client = { from } as unknown as Awaited<ReturnType<typeof createClient>>;
-  return { client, calls };
-}
-
-const ownProfile = { data: { business_id: OWN_BUSINESS }, error: null };
-const ownService = { data: { duration_min: 45 }, error: null };
-const inserted = { data: null, error: null };
-
-function inserts(calls: Call[]) {
-  return calls.filter((c) => c.table === "appointments" && c.method === "insert");
+function connect(answers: Record<string, Answer | Answer[]>) {
+  const connection = recordingClient({ ...salon, ...answers });
+  supabase.mockResolvedValue(connection.client);
+  return connection;
 }
 
 beforeEach(() => {
   supabase.mockReset();
   revalidate.mockReset();
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   // Raw database errors are logged server-side by design; keep output quiet.
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+  vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", "false");
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
-// ── Demo mode ───────────────────────────────────────────────────────────
+// ── Reads ───────────────────────────────────────────────────────────────
 
-describe("demo mode", () => {
-  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", "true"));
-
-  it("serves the joined mock appointments without constructing a client", async () => {
-    const appointments = await getAppointmentsWithRelations();
-
-    expect(appointments).toHaveLength(MOCK_APPOINTMENTS.length);
-    expect(appointments[0].customer.id).toBe(appointments[0].customerId);
-    expect(supabase).not.toHaveBeenCalled();
-  });
-
-  it("refuses to book or update rather than pretending to save", async () => {
-    const results = [
-      await createAppointment({
-        ...BOOKING,
-        customerId: MOCK_CUSTOMERS[0].id,
-        staffId: MOCK_STAFF[0].id,
-        serviceId: MOCK_SERVICES[0].id,
-      }),
-      await updateAppointmentStatus(APPOINTMENT, "completed"),
-    ];
-
-    for (const result of results) expect(result.error).toMatch(/demo mode/i);
-    expect(supabase).not.toHaveBeenCalled();
-    expect(revalidate).not.toHaveBeenCalled();
-  });
-});
-
-// ── Authenticated reads ─────────────────────────────────────────────────
-
-describe("reads in configured mode", () => {
-  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", "false"));
-
-  const row: AppointmentJoinedRow = {
-    id: APPOINTMENT,
-    customer_id: CUSTOMER,
-    staff_id: STAFF,
-    service_id: SERVICE,
-    starts_at: "2026-01-05T10:00:00+00:00",
-    ends_at: "2026-01-05T10:45:00+00:00",
-    status: "confirmed",
-    customer: {
-      id: CUSTOMER,
-      name: "Alice Anders",
-      email: null,
-      phone: null,
-      created_at: "2026-01-01T00:00:00+00:00",
-    },
-    staff: { id: STAFF, name: "Stylist A", role: "stylist", created_at: "2026-01-01T00:00:00+00:00" },
-    service: {
-      id: SERVICE,
-      name: "Cut",
-      category: "hair",
-      duration_min: 45,
-      price_cents: 5500,
-      created_at: "2026-01-01T00:00:00+00:00",
-    },
-  };
-
+describe("reads", () => {
   it("maps the database's rows and leaves tenant scoping to RLS", async () => {
-    const { client, calls } = recordingClient({
-      appointments: { data: [row], error: null },
-    });
-    supabase.mockResolvedValue(client);
+    const { calls } = connect({ appointments: rows([appointmentRow()]) });
 
-    const [appointment] = await getAppointmentsWithRelations();
+    const [found] = await getAppointmentsBetween(NOW, NOW + 86_400_000);
 
-    expect(appointment).toMatchObject({
-      id: APPOINTMENT,
+    expect(found).toMatchObject({
+      id: IDS.appointment,
+      price: 55,
       customer: { name: "Alice Anders" },
       staff: { initials: "SA" },
-      service: { price: 55 },
+      service: { name: "Cut" },
     });
     // No application-side business filter: the query returns whatever the
     // caller's policies allow, so a forged filter could never widen it.
     expect(calls.some((c) => c.method === "eq")).toBe(false);
   });
 
-  it("surfaces a failed read rather than falling back to mock data", async () => {
-    const { client } = recordingClient({
-      appointments: { data: null, error: { message: "boom" } },
+  it("shows what was charged, whatever the service costs now", async () => {
+    connect({
+      appointments: rows([
+        appointmentRow({ price_cents: 4550, service: serviceRow({ price_cents: 9900 }) }),
+      ]),
     });
-    supabase.mockResolvedValue(client);
+    const [found] = await getAppointmentsBetween(NOW, NOW + 86_400_000);
+    expect(found.price).toBe(45.5);
+  });
 
-    await expect(getAppointmentsWithRelations()).rejects.toMatchObject({
-      message: "boom",
-    });
-    await expect(getTodaysAppointments()).rejects.toMatchObject({
-      message: "boom",
-    });
+  it("asks for a day on the salon's calendar, wherever the server is", async () => {
+    const { calls } = connect({ appointments: NONE });
+    await getAppointmentsOn("2026-06-18");
+    const bounds = calls
+      .filter(({ method }) => method === "gte" || method === "lt")
+      .map(({ args }) => args[1]);
+    expect(bounds).toEqual(["2026-06-18T07:00:00.000Z", "2026-06-19T07:00:00.000Z"]);
+  });
+
+  it("surfaces a failed read rather than falling back to demo data", async () => {
+    connect({ appointments: { data: null, error: { message: "boom" } } });
+    await expect(getAppointmentsBetween(NOW, NOW + 1)).rejects.toMatchObject({ message: "boom" });
+    await expect(getTodaysAppointments()).rejects.toMatchObject({ message: "boom" });
+  });
+
+  it("keeps today in the upcoming list until the day is over", async () => {
+    const { calls } = connect({ appointments: NONE });
+    await searchAppointments({ when: "upcoming", status: null, staffId: null, text: "", page: 1 });
+    expect(calls.find(({ method }) => method === "gte")?.args).toEqual([
+      "starts_at",
+      "2026-06-16T07:00:00.000Z",
+    ]);
   });
 });
 
 // ── Booking ─────────────────────────────────────────────────────────────
 
-describe("createAppointment in configured mode", () => {
-  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", "false"));
-
+describe("createAppointment", () => {
   it("writes the tenant from the caller's profile, never from the request", async () => {
-    const { client, calls } = recordingClient({
-      services: ownService,
-      profiles: ownProfile,
-      appointments: inserted,
-    });
-    supabase.mockResolvedValue(client);
+    const { written } = connect({ appointments: [NONE, SAVED] });
 
-    const forged = { ...BOOKING, businessId: OTHER_BUSINESS, business_id: OTHER_BUSINESS };
-    const result = await createAppointment(forged);
+    const forged = {
+      ...BOOKING,
+      businessId: IDS.otherBusiness,
+      business_id: IDS.otherBusiness,
+    };
+    expect(await createAppointment(forged)).toEqual({ appointmentId: IDS.appointment });
 
-    expect(result).toEqual({});
-    const [insert] = inserts(calls);
-    const payload = insert.args[0] as Record<string, unknown>;
-    expect(payload.business_id).toBe(OWN_BUSINESS);
-    expect(Object.values(payload)).not.toContain(OTHER_BUSINESS);
+    const [payload] = written("appointments", "insert");
+    expect(payload.business_id).toBe(IDS.business);
+    expect(Object.values(payload)).not.toContain(IDS.otherBusiness);
     // End time is derived from the service, not supplied by the client.
     expect(
       Date.parse(payload.ends_at as string) - Date.parse(payload.starts_at as string)
@@ -233,38 +161,55 @@ describe("createAppointment in configured mode", () => {
     expect(revalidate).toHaveBeenCalledWith("/appointments");
   });
 
+  it("reads the time off the salon's clock, not the server's", async () => {
+    const { written } = connect({ appointments: [NONE, SAVED] });
+    await createAppointment(BOOKING);
+    expect(written("appointments", "insert")[0].starts_at).toBe("2026-06-18T17:00:00.000Z");
+  });
+
+  it("explains a time the clocks skip instead of quietly moving it", async () => {
+    vi.setSystemTime(Date.parse("2026-03-01T20:00:00Z"));
+    const { written } = connect({ appointments: [NONE, SAVED] });
+    const result = await createAppointment({ ...BOOKING, date: "2026-03-08", time: "02:30" });
+    expect(result.error).toMatch(/clocks go forward/i);
+    expect(written("appointments", "insert")).toHaveLength(0);
+  });
+
+  it("takes a walk-in that started earlier today, but nothing before today", async () => {
+    connect({ appointments: [NONE, SAVED] });
+    expect((await createAppointment({ ...BOOKING, date: "2026-06-16", time: "12:45" })).error).toBeUndefined();
+    connect({ appointments: [NONE, SAVED] });
+    expect((await createAppointment({ ...BOOKING, date: "2026-06-15" })).error).toMatch(/passed/);
+  });
+
   it("refuses a service it cannot see without attempting the insert", async () => {
     // Another tenant's service is filtered out by RLS: the lookup returns
     // nothing, exactly as for a service that was deleted.
-    const { client, calls } = recordingClient({
-      services: { data: null, error: null },
-      profiles: ownProfile,
-    });
-    supabase.mockResolvedValue(client);
+    const { written } = connect({ services: NONE });
 
     const result = await createAppointment(BOOKING);
 
     expect(result.error).toBe("Selected service no longer exists.");
-    expect(inserts(calls)).toHaveLength(0);
+    expect(written("appointments", "insert")).toHaveLength(0);
     expect(revalidate).not.toHaveBeenCalled();
   });
 
   it("reports a cross-tenant customer or staff reference without leaking schema details", async () => {
     // What the composite foreign key raises for a customer or staff member
     // outside the caller's business — or one that doesn't exist at all.
-    const { client } = recordingClient({
-      services: ownService,
-      profiles: ownProfile,
-      appointments: {
-        data: null,
-        error: {
-          code: "23503",
-          message:
-            'insert or update on table "appointments" violates foreign key constraint "appointments_customer_fkey"',
+    connect({
+      appointments: [
+        NONE,
+        {
+          data: null,
+          error: {
+            code: "23503",
+            message:
+              'insert or update on table "appointments" violates foreign key constraint "appointments_customer_fkey"',
+          },
         },
-      },
+      ],
     });
-    supabase.mockResolvedValue(client);
 
     const result = await createAppointment(BOOKING);
 
@@ -274,18 +219,18 @@ describe("createAppointment in configured mode", () => {
   });
 
   it("reports an RLS refusal as a failure, not a success", async () => {
-    const { client } = recordingClient({
-      services: ownService,
-      profiles: ownProfile,
-      appointments: {
-        data: null,
-        error: {
-          code: "42501",
-          message: 'new row violates row-level security policy for table "appointments"',
+    connect({
+      appointments: [
+        NONE,
+        {
+          data: null,
+          error: {
+            code: "42501",
+            message: 'new row violates row-level security policy for table "appointments"',
+          },
         },
-      },
+      ],
     });
-    supabase.mockResolvedValue(client);
 
     const result = await createAppointment(BOOKING);
 
@@ -295,10 +240,9 @@ describe("createAppointment in configured mode", () => {
   });
 
   it("hides an unexpected database error behind an actionable message", async () => {
-    const { client } = recordingClient({
+    connect({
       services: { data: null, error: { code: "08006", message: "connection to 10.0.0.5 lost" } },
     });
-    supabase.mockResolvedValue(client);
 
     const result = await createAppointment(BOOKING);
 
@@ -308,30 +252,28 @@ describe("createAppointment in configured mode", () => {
 
   it("returns an error, rather than throwing, when the caller has no tenant", async () => {
     // Signed in, but no profile row — e.g. onboarding never completed.
-    const { client, calls } = recordingClient({
-      services: ownService,
+    const { written } = connect({
       profiles: { data: null, error: null },
+      appointments: [NONE, SAVED],
     });
-    supabase.mockResolvedValue(client);
 
     const result = await createAppointment(BOOKING);
 
     expect(result.error).toMatch(/business/i);
-    expect(inserts(calls)).toHaveLength(0);
+    expect(written("appointments", "insert")).toHaveLength(0);
   });
 
   it("returns an error when the tenant lookup itself fails", async () => {
-    const { client, calls } = recordingClient({
-      services: ownService,
+    const { written } = connect({
       profiles: { data: null, error: { message: "JWT expired" } },
+      appointments: [NONE, SAVED],
     });
-    supabase.mockResolvedValue(client);
 
     const result = await createAppointment(BOOKING);
 
     expect(result.error).toBeTruthy();
     expect(result.error).not.toMatch(/JWT/);
-    expect(inserts(calls)).toHaveLength(0);
+    expect(written("appointments", "insert")).toHaveLength(0);
   });
 
   it("rejects malformed reference ids before opening a connection", async () => {
@@ -342,60 +284,339 @@ describe("createAppointment in configured mode", () => {
   });
 });
 
-// ── Status updates ──────────────────────────────────────────────────────
+describe("booking at an awkward time", () => {
+  const clash = rows([
+    appointmentRow({
+      id: "a2222222-2222-4222-8222-222222222222",
+      customer: customerRow({ name: "Bea Brown" }),
+    }),
+  ]);
 
-describe("updateAppointmentStatus in configured mode", () => {
-  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", "false"));
+  it("names what is in the way and writes nothing", async () => {
+    const { written } = connect({ appointments: [clash, SAVED] });
+    const result = await createAppointment({ ...BOOKING, time: "10:30" });
+    expect(result.warning).toEqual({
+      problems: ["busy"],
+      message: "Stylist A already has Bea Brown, 10:00 – 10:45 AM.",
+    });
+    expect(written("appointments", "insert")).toHaveLength(0);
+    expect(revalidate).not.toHaveBeenCalled();
+  });
 
-  it("only applies the transition to the status it was validated against", async () => {
-    const { client, calls } = recordingClient({
+  it("books anyway once that has been accepted", async () => {
+    const { written } = connect({ appointments: [clash, SAVED] });
+    const result = await createAppointment({ ...BOOKING, time: "10:30", accepted: ["busy"] });
+    expect(result).toEqual({ appointmentId: IDS.appointment });
+    expect(written("appointments", "insert")[0].overlap_allowed).toBe(true);
+  });
+
+  it("asks again when the problem isn't the one that was accepted", async () => {
+    const { written } = connect({ appointments: [clash, SAVED] });
+    const result = await createAppointment({ ...BOOKING, time: "10:30", accepted: ["break"] });
+    expect(result.warning?.problems).toEqual(["busy"]);
+    expect(written("appointments", "insert")).toHaveLength(0);
+  });
+
+  it("does not hold a double booking open when the problem was only the hours", async () => {
+    const { written } = connect({ appointments: [NONE, SAVED] });
+    await createAppointment({ ...BOOKING, time: "18:30", accepted: ["outside-hours"] });
+    expect(written("appointments", "insert")[0].overlap_allowed).toBe(false);
+  });
+
+  it("asks when someone else took the time a moment ago", async () => {
+    connect({
       appointments: [
-        { data: { status: "confirmed" }, error: null },
-        { data: { id: APPOINTMENT }, error: null },
+        NONE,
+        { data: null, error: { code: "23P01", message: "conflicting key value" } },
       ],
     });
-    supabase.mockResolvedValue(client);
+    const result = await createAppointment(BOOKING);
+    expect(result.warning?.problems).toEqual(["busy"]);
+    expect(result.warning?.message).toMatch(/just booked/);
+  });
 
-    expect(await updateAppointmentStatus(APPOINTMENT, "completed")).toEqual({});
+  it("gives the salon's own reasons for being closed or away", async () => {
+    connect({
+      appointments: NONE,
+      business_closures: rows([
+        { id: "x", starts_on: "2026-06-18", ends_on: "2026-06-18", reason: "Juneteenth" },
+      ]),
+    });
+    expect((await createAppointment(BOOKING)).warning?.message).toBe(
+      "The salon is closed on Thursday, June 18 (Juneteenth)."
+    );
+
+    connect({
+      appointments: NONE,
+      staff_breaks: rows([{ staff_id: IDS.staff, weekday: 4, starts_min: 600, ends_min: 630 }]),
+      staff_time_off: rows([
+        {
+          id: "y",
+          staff_id: IDS.staff,
+          starts_at: "2026-06-18T17:30:00+00:00",
+          ends_at: "2026-06-19T17:30:00+00:00",
+          reason: null,
+        },
+      ]),
+    });
+    expect((await createAppointment(BOOKING)).warning).toEqual({
+      problems: ["break", "time-off"],
+      message: "Stylist A is on a break then. Stylist A is off then.",
+    });
+  });
+});
+
+describe("getFreeTimes", () => {
+  const OTHER = "d2222222-2222-4222-8222-222222222222";
+  const ask = { serviceId: IDS.service, staffId: IDS.staff, date: "2026-06-18" };
+  /** Start times on the salon's clock, as "10:45". */
+  const clock = (times: { startsAt: string }[]) =>
+    times.map(({ startsAt }) =>
+      new Date(Date.parse(startsAt) - 7 * 3_600_000).toISOString().slice(11, 16)
+    );
+  const both = {
+    staff: rows([staffRow(), staffRow({ id: OTHER, name: "Stylist B" })]),
+    staff_services: rows([
+      { staff_id: IDS.staff, service_id: IDS.service },
+      { staff_id: OTHER, service_id: IDS.service },
+    ]),
+  };
+
+  it("leaves out what would run into another appointment", async () => {
+    connect({ appointments: rows([appointmentRow()]) });
+    const { times } = await getFreeTimes(ask);
+    const found = clock(times!);
+    expect(found).toEqual(expect.arrayContaining(["09:00", "09:15", "10:45", "17:15"]));
+    for (const taken of ["09:30", "10:00", "10:30", "17:30"]) expect(found).not.toContain(taken);
+  });
+
+  it("counts the appointment being moved as free", async () => {
+    connect({ appointments: rows([appointmentRow()]) });
+    const { times } = await getFreeTimes({ ...ask, moving: IDS.appointment });
+    expect(clock(times!)).toContain("10:00");
+  });
+
+  it("looks at everyone who does it when nobody was chosen", async () => {
+    connect({ ...both, appointments: rows([appointmentRow()]) });
+    const { times } = await getFreeTimes({ ...ask, staffId: null });
+    const at = (time: string) => times![clock(times!).indexOf(time)].staffIds;
+    expect(at("09:00")).toEqual([IDS.staff, OTHER]);
+    expect(at("10:00")).toEqual([OTHER]);
+  });
+
+  it("doesn't offer somebody who has left, or doesn't do it", async () => {
+    connect({
+      staff: rows([staffRow(), staffRow({ id: OTHER, is_active: false })]),
+      staff_services: rows([{ staff_id: OTHER, service_id: IDS.service }]),
+      appointments: NONE,
+    });
+    expect(await getFreeTimes({ ...ask, staffId: null })).toEqual({ times: [], nextDay: null });
+  });
+
+  it("points to the next day with an opening when there is none", async () => {
+    connect({
+      appointments: NONE,
+      business_closures: rows([
+        { id: "x", starts_on: "2026-06-17", ends_on: "2026-06-20", reason: null },
+      ]),
+    });
+    expect(await getFreeTimes(ask)).toEqual({ times: [], nextDay: "2026-06-21" });
+  });
+
+  it("doesn't offer times that have gone", async () => {
+    connect({ appointments: NONE });
+    const { times } = await getFreeTimes({ ...ask, date: "2026-06-16" });
+    expect(clock(times!)[0]).toBe("13:00");
+  });
+
+  it("says so when it can't tell", async () => {
+    connect({ appointments: { data: null, error: { message: "relation missing" } } });
+    expect(await getFreeTimes(ask)).toEqual({
+      error: "Couldn't look up free times. You can still type one in.",
+    });
+  });
+});
+
+describe("loadAppointment", () => {
+  const FOUND: Answer = { data: appointmentRow(), error: null };
+
+  it("reports a failure instead of an empty history", async () => {
+    connect({
+      appointments: FOUND,
+      appointment_events: { data: null, error: { message: "policy" } },
+    });
+    const { events, error } = await loadAppointment(IDS.appointment);
+    expect(events).toBeUndefined();
+    expect(error).toMatch(/try again/i);
+  });
+
+  it("can't tell another salon's appointment from one that was deleted", async () => {
+    connect({ appointments: { data: null, error: null }, appointment_events: NONE });
+    expect(await loadAppointment(IDS.appointment)).toEqual({ error: "Appointment not found." });
+  });
+});
+
+describe("booking somebody new", () => {
+  const newCustomer = { name: "Nia New", email: "nia@example.com", phone: "555-010-0199" };
+  const request = { ...BOOKING, customerId: "", newCustomer };
+
+  it("adds them to the salon and books them in one go", async () => {
+    const { written } = connect({
+      customers: [NONE, { data: { id: IDS.customer }, error: null }],
+      appointments: [NONE, SAVED],
+    });
+    expect(await createAppointment(request)).toEqual({ appointmentId: IDS.appointment });
+    expect(written("customers", "insert")).toEqual([
+      { business_id: IDS.business, ...newCustomer },
+    ]);
+    expect(written("appointments", "insert")[0].customer_id).toBe(IDS.customer);
+  });
+
+  it("doesn't add them until the time is settled", async () => {
+    const { written } = connect({
+      appointments: rows([appointmentRow({ customer: customerRow({ name: "Bea Brown" }) })]),
+    });
+    expect((await createAppointment(request)).warning).toBeTruthy();
+    expect(written("customers", "insert")).toHaveLength(0);
+  });
+
+  it("points at the existing customer instead of making a second one", async () => {
+    const { written } = connect({
+      customers: rows([{ id: IDS.customer, name: "Nia Newman" }]),
+      appointments: [NONE, SAVED],
+    });
+    const result = await createAppointment(request);
+    expect(result.customer).toEqual({ id: IDS.customer, name: "Nia Newman" });
+    expect(result.error).toMatch(/Nia Newman already/);
+    expect(written("customers", "insert")).toHaveLength(0);
+    expect(written("appointments", "insert")).toHaveLength(0);
+  });
+
+  it("hands them back when the booking itself fails, so a retry doesn't add them twice", async () => {
+    connect({
+      customers: [NONE, { data: { id: IDS.customer }, error: null }],
+      appointments: [NONE, { data: null, error: { code: "08006", message: "lost" } }],
+    });
+    const result = await createAppointment(request);
+    expect(result.error).toMatch(/try again/i);
+    expect(result.customer).toEqual({ id: IDS.customer, name: "Nia New" });
+  });
+
+  it("needs either a customer or someone new", async () => {
+    expect((await createAppointment({ ...BOOKING, customerId: "" })).error).toBe(
+      "Check the form for errors."
+    );
+  });
+});
+
+// ── Moving ──────────────────────────────────────────────────────────────
+
+describe("moveAppointment", () => {
+  const current = appointmentRow();
+  const move = {
+    appointmentId: IDS.appointment,
+    staffId: IDS.staff,
+    date: "2026-06-19",
+    time: "14:00",
+    seenStartsAt: current.starts_at,
+  };
+  const FOUND: Answer = { data: current, error: null };
+
+  it("moves it, keeping its length and guarding against a change in between", async () => {
+    const { written, calls } = connect({ appointments: [FOUND, NONE, SAVED] });
+    expect(await moveAppointment(move)).toEqual({ appointmentId: IDS.appointment });
+    expect(written("appointments", "update")).toEqual([
+      {
+        staff_id: IDS.staff,
+        starts_at: "2026-06-19T21:00:00.000Z",
+        ends_at: "2026-06-19T21:45:00.000Z",
+        overlap_allowed: false,
+      },
+    ]);
+    const guards = calls
+      .slice(calls.findIndex(({ method }) => method === "update"))
+      .filter(({ method }) => method === "eq" || method === "in")
+      .map(({ args }) => args);
+    expect(guards).toContainEqual(["starts_at", current.starts_at]);
+    expect(guards).toContainEqual(["staff_id", IDS.staff]);
+    expect(guards).toContainEqual(["status", ["pending", "confirmed"]]);
+  });
+
+  it("doesn't get in its own way", async () => {
+    const { written } = connect({ appointments: [FOUND, rows([current]), SAVED] });
+    const result = await moveAppointment({ ...move, date: "2026-06-18", time: "10:15" });
+    expect(result).toEqual({ appointmentId: IDS.appointment });
+    expect(written("appointments", "update")).toHaveLength(1);
+  });
+
+  it("stops when the customer moved it first", async () => {
+    const { written } = connect({
+      appointments: { data: appointmentRow({ starts_at: "2026-06-20T17:00:00+00:00" }), error: null },
+    });
+    expect((await moveAppointment(move)).error).toMatch(/refresh/i);
+    expect(written("appointments", "update")).toHaveLength(0);
+  });
+
+  it("leaves finished appointments where they were", async () => {
+    connect({ appointments: { data: appointmentRow({ status: "completed" }), error: null } });
+    expect((await moveAppointment(move)).error).toMatch(/completed/i);
+  });
+
+  it("does nothing when nothing would change", async () => {
+    const { written } = connect({ appointments: [FOUND, NONE, SAVED] });
+    const result = await moveAppointment({ ...move, date: "2026-06-18", time: "10:00" });
+    expect(result).toEqual({ appointmentId: IDS.appointment });
+    expect(written("appointments", "update")).toHaveLength(0);
+  });
+
+  it("can't tell another salon's appointment from one that was deleted", async () => {
+    connect({ appointments: { data: null, error: null } });
+    expect((await moveAppointment(move)).error).toBe("Appointment not found.");
+  });
+});
+
+// ── Status updates ──────────────────────────────────────────────────────
+
+describe("updateAppointmentStatus", () => {
+  const today = { status: "confirmed", starts_at: "2026-06-16T17:00:00+00:00" };
+  const CURRENT: Answer = { data: today, error: null };
+
+  it("only applies the transition to the status it was validated against", async () => {
+    const { calls } = connect({ appointments: [CURRENT, SAVED] });
+
+    expect(await updateAppointmentStatus(IDS.appointment, "completed")).toEqual({});
 
     const updateFilters = calls
       .slice(calls.findIndex((c) => c.method === "update"))
       .filter((c) => c.method === "eq")
       .map((c) => c.args);
-    expect(updateFilters).toContainEqual(["id", APPOINTMENT]);
+    expect(updateFilters).toContainEqual(["id", IDS.appointment]);
     expect(updateFilters).toContainEqual(["status", "confirmed"]);
   });
 
   it("does not report success when a concurrent change wins the race", async () => {
     // Validated as confirmed, but another request cancelled it before this
     // update ran: the guarded update touches nothing.
-    const { client } = recordingClient({
-      appointments: [
-        { data: { status: "confirmed" }, error: null },
-        { data: null, error: null },
-      ],
-    });
-    supabase.mockResolvedValue(client);
+    connect({ appointments: [CURRENT, { data: null, error: null }] });
 
-    const result = await updateAppointmentStatus(APPOINTMENT, "completed");
+    const result = await updateAppointmentStatus(IDS.appointment, "completed");
 
     expect(result.error).toMatch(/refresh/i);
     expect(revalidate).not.toHaveBeenCalled();
   });
 
   it("hides database errors behind an actionable message", async () => {
-    const { client } = recordingClient({
+    connect({
       appointments: [
-        { data: { status: "confirmed" }, error: null },
+        CURRENT,
         {
           data: null,
           error: { code: "XX000", message: 'relation "appointments" internal failure' },
         },
       ],
     });
-    supabase.mockResolvedValue(client);
 
-    const result = await updateAppointmentStatus(APPOINTMENT, "completed");
+    const result = await updateAppointmentStatus(IDS.appointment, "completed");
 
     expect(result.error).toMatch(/try again/i);
     expect(result.error).not.toMatch(/relation|internal/);
@@ -407,5 +628,52 @@ describe("updateAppointmentStatus in configured mode", () => {
 
     expect(result.error).toBe("Invalid status update.");
     expect(supabase).not.toHaveBeenCalled();
+  });
+
+  it("won't complete or miss an appointment that isn't until another day", async () => {
+    const later = { status: "confirmed", starts_at: "2026-06-18T17:00:00+00:00" };
+    for (const status of ["completed", "no-show"] as const) {
+      const { written } = connect({ appointments: [{ data: later, error: null }, SAVED] });
+      expect((await updateAppointmentStatus(IDS.appointment, status)).error).toMatch(
+        /Thursday, June 18/
+      );
+      expect(written("appointments", "update")).toHaveLength(0);
+    }
+  });
+
+  it("puts right a status that was set by mistake", async () => {
+    const { written } = connect({
+      appointments: [{ data: { ...today, status: "no-show" }, error: null }, SAVED],
+    });
+    expect(await updateAppointmentStatus(IDS.appointment, "confirmed")).toEqual({});
+    expect(written("appointments", "update")).toEqual([{ status: "confirmed" }]);
+  });
+
+  it("explains why a cancelled appointment can't come back to a time since taken", async () => {
+    connect({
+      appointments: [
+        { data: { ...today, status: "cancelled" }, error: null },
+        { data: null, error: { code: "23P01", message: "appointment_overlap" } },
+      ],
+    });
+    const result = await updateAppointmentStatus(IDS.appointment, "confirmed");
+    expect(result.error).toMatch(/someone else is booked/i);
+  });
+});
+
+describe("saveAppointmentNote", () => {
+  it("saves it, and clears it when emptied", async () => {
+    const { written } = connect({ appointments: [SAVED, SAVED] });
+    expect(await saveAppointmentNote(IDS.appointment, "  Allergic to ammonia ")).toEqual({});
+    expect(await saveAppointmentNote(IDS.appointment, " ")).toEqual({});
+    expect(written("appointments", "update")).toEqual([
+      { staff_note: "Allergic to ammonia" },
+      { staff_note: null },
+    ]);
+  });
+
+  it("does not claim to have saved to an appointment it can't see", async () => {
+    connect({ appointments: { data: null, error: null } });
+    expect((await saveAppointmentNote(IDS.appointment, "Hi")).error).toBe("Appointment not found.");
   });
 });
