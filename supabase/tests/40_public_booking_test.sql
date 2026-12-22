@@ -14,12 +14,15 @@
 \set BEN      '40000000-0000-4000-8000-0000000000d2'
 \set CLEO     '40000000-0000-4000-8000-0000000000d3'
 \set OTTO     '40000000-0000-4000-8000-0000000000d4'
+\set LEO      '40000000-0000-4000-8000-0000000000d6'
+\set PIA      '40000000-0000-4000-8000-0000000000d7'
 \set CUT      '40000000-0000-4000-8000-0000000000e1'
 \set COLOR    '40000000-0000-4000-8000-0000000000e2'
 \set HIDDEN   '40000000-0000-4000-8000-0000000000e3'
 \set RETIRED  '40000000-0000-4000-8000-0000000000e4'
 \set CUT_O    '40000000-0000-4000-8000-0000000000e5'
 \set ORPHAN   '40000000-0000-4000-8000-0000000000e6'
+\set CUT_P    '40000000-0000-4000-8000-0000000000e8'
 
 insert into auth.users (id, email) values
   (:'OWNER', 'owner@public.example'), (:'OWNER_P', 'owner@paused.example');
@@ -58,7 +61,7 @@ insert into staff_services (business_id, staff_id, service_id) values
   (:'SALON', :'ANA', :'CUT'), (:'SALON', :'ANA', :'COLOR'),
   (:'SALON', :'BEN', :'CUT'), (:'SALON', :'CLEO', :'CUT'),
   (:'SALON', :'ANA', :'HIDDEN'), (:'SALON', :'ANA', :'RETIRED'),
-  -- Only someone who isn't bookable online performs this one.
+  -- Only someone who isn't bookable online performs this one…
   (:'SALON', :'CLEO', :'ORPHAN'),
   (:'OTHER', :'OTTO', :'CUT_O');
 insert into business_hours (business_id, weekday, starts_min, ends_min)
@@ -67,6 +70,15 @@ insert into staff_hours (business_id, staff_id, weekday, starts_min, ends_min)
   select :'SALON', :'BEN', d, 720, 1200 from generate_series(0, 6) d;
 insert into staff_breaks (business_id, staff_id, weekday, starts_min, ends_min)
   select :'SALON', :'ANA', d, 750, 780 from generate_series(0, 6) d;
+
+-- …and Leo, who has left. He never has anything booked, so he would be the
+-- first choice for anyone who doesn't mind.
+insert into staff (id, business_id, name, role, is_active) values
+  (:'LEO', :'SALON', 'Leo', 'stylist', false), (:'PIA', :'PAUSED', 'Pia', 'stylist', true);
+insert into services (id, business_id, name, category, duration_min, price_cents)
+  values (:'CUT_P', :'PAUSED', 'Cut P', 'hair', 60, 6000);
+insert into staff_services (business_id, staff_id, service_id) values
+  (:'SALON', :'LEO', :'CUT'), (:'SALON', :'LEO', :'ORPHAN'), (:'PAUSED', :'PIA', :'CUT_P');
 
 -- A salon that is open around the clock.
 insert into businesses (id, name, slug, timezone, online_booking_enabled, booking_interval_min, booking_min_notice_min)
@@ -146,7 +158,7 @@ select test.eq(
 select test.ok(
   get_booking_schedule('public-salon', :'CUT', test.la(7, '00:00')::date, 7)::text !~* 'medical|nadia|training',
   'schedule: gives no reasons and no names');
-select test.ok(get_booking_schedule('paused-salon', :'CUT', test.la(7, '00:00')::date, 7) is null,
+select test.ok(get_booking_schedule('paused-salon', :'CUT_P', test.la(7, '00:00')::date, 7) is null,
   'schedule: not available while booking is off');
 select test.ok(get_booking_schedule('public-salon', :'HIDDEN', test.la(7, '00:00')::date, 7) is null,
   'schedule: not available for a service that is not on the page');
@@ -276,6 +288,9 @@ select test.raises_message(
 select test.raises_message(
   format($$select test.book_online('y5', test.la(7, '14:00'), staff => %L)$$, :'CLEO'),
   'slot_unavailable', 'refuse: staff who do not take online bookings');
+select test.raises_message(
+  format($$select test.book_online('y5b', test.la(7, '14:00'), staff => %L)$$, :'LEO'),
+  'slot_unavailable', 'refuse: staff who have left');
 select test.raises_message(
   format($$select test.book_online('y6', test.la(7, '14:00'), service => %L, staff => %L, price => 9000)$$, :'COLOR', :'BEN'),
   'slot_unavailable', 'refuse: staff who do not perform the service');
@@ -426,6 +441,12 @@ select test.eq(
   (select jsonb_array_length(s -> 'busy') from jsonb_array_elements(
      get_booking_schedule('public-salon', :'CUT', test.la(12, '00:00')::date, 1, test.token('solo')) -> 'staff') s
    where s ->> 'id' = :'ANA'), 0, 'move: the person moving it does not');
+select test.ok(
+  get_booking_schedule('public-salon', :'COLOR', test.la(12, '00:00')::date, 1, test.token('solo')) is null,
+  'move: the link is no use with another service');
+select test.ok(
+  get_booking_schedule('other-salon', :'CUT', test.la(12, '00:00')::date, 1, test.token('solo')) is null,
+  'move: or at another salon');
 
 -- ═════════════════════════════════════════════════════════════════════════
 -- Cancelling it
@@ -459,6 +480,17 @@ select test.raises_message($$select cancel_booking(test.token('late'))$$,
   'too_late', 'deadline: cancelling is refused');
 select test.raises_message($$select reschedule_booking(test.token('late'), test.la(10, '13:00'), null)$$,
   'too_late', 'deadline: moving is refused');
+
+-- The salon hasn't agreed to a request, so nobody is let down.
+reset role;
+insert into appointments (id, business_id, customer_id, staff_id, service_id, starts_at, ends_at, status, source, contact_name)
+values ('40000000-0000-4000-8000-0000000000f3', :'SALON', :'NADIA', :'BEN', :'CUT',
+        now() + interval '12 hours', now() + interval '13 hours', 'pending', 'online', 'Nadia');
+insert into private.booking_links (token_hash, appointment_id)
+values (sha256(convert_to(test.token('unanswered'), 'UTF8')), '40000000-0000-4000-8000-0000000000f3');
+set role anon;
+select test.eq(cancel_booking(test.token('unanswered')) ->> 'status', 'cancelled',
+  'deadline: a request that hasn''t been answered can still be taken back');
 
 reset role;
 update appointments set status = 'completed' where id = '40000000-0000-4000-8000-0000000000f1';
@@ -511,6 +543,27 @@ select test.raises_message(
   $$select test.book_online('flood6', test.la(30, '15:00'), email => 'Flood@example.com')$$,
   'too_many_bookings', 'limit: one address cannot fill the calendar');
 
+-- Many addresses can't either, or not faster than the salon would notice.
+reset role;
+insert into customers (id, business_id, name)
+  values ('40000000-0000-4000-8000-0000000000c4', '40000000-0000-4000-8000-0000000000b4', 'Crowd');
+insert into appointments (business_id, customer_id, staff_id, service_id, starts_at, ends_at, status, source)
+select business_id, '40000000-0000-4000-8000-0000000000c4', staff_id, service_id,
+       now() + interval '20 days', now() + interval '20 days 1 hour', 'cancelled', 'online'
+  from staff_services, generate_series(1, 60) where business_id = '40000000-0000-4000-8000-0000000000b4';
+set role anon;
+create function pg_temp.at_night(token text) returns jsonb language sql as $$
+  select test.book_online(token, date_trunc('hour', now()) + interval '30 hours',
+    slug => 'all-night', service => '40000000-0000-4000-8000-0000000000e7')
+$$;
+select test.raises_message($$select pg_temp.at_night('n1')$$,
+  'too_many_bookings', 'limit: a salon takes only so many an hour');
+reset role;
+update appointments set created_at = now() - interval '61 minutes'
+ where business_id = '40000000-0000-4000-8000-0000000000b4';
+set role anon;
+select test.eq(pg_temp.at_night('n2') ->> 'status', 'confirmed', 'limit: and more in the next');
+
 -- ═════════════════════════════════════════════════════════════════════════
 -- Pausing, previewing, and an owner on their own page
 -- ═════════════════════════════════════════════════════════════════════════
@@ -531,6 +584,8 @@ set role authenticated;
 select test.sign_in(:'OWNER_P');
 select test.eq((get_booking_page('paused-salon') ->> 'accepting_bookings')::boolean, false,
   'preview: an owner can look at their page before switching it on');
+select test.ok(get_booking_schedule('paused-salon', :'CUT_P', test.la(7, '00:00')::date, 7) is not null,
+  'preview: with the times on it');
 select test.raises_message(
   $$select test.book_online('own', test.la(7, '15:00'), slug => 'paused-salon')$$,
   'booking_closed', 'preview: but not book on it');
