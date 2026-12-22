@@ -50,6 +50,21 @@ describe("what someone reads about their booking", () => {
     );
   });
 
+  it("promises the link by email only where email reaches people", () => {
+    const link = (emailed?: boolean) =>
+      bookingSummary(CONFIRMED, { now: NOW, news: "booked", emailed }).aboutLink;
+    // Without a word about it, nobody is told to expect anything.
+    for (const quiet of [link(), link(false)]) expect(quiet).toMatch(/nobody will send it/);
+    expect(link(true)).toMatch(/in the email/);
+    expect(link(true)).not.toMatch(/nobody will send it/);
+  });
+
+  it("has nothing to say about the link once it leads nowhere", () => {
+    const cancelled: Booking = { ...CONFIRMED, status: "cancelled" };
+    expect(bookingSummary(cancelled, { now: NOW, news: null }).aboutLink).toBeNull();
+    expect(bookingSummary(CONFIRMED, { now: after(CONFIRMED), news: null }).aboutLink).toBeNull();
+  });
+
   it("names no deadline for a request, which can be withdrawn until it starts", () => {
     const { terms } = bookingSummary(PENDING, { now: NOW, news: null });
     expect(terms).toBe("You can move or cancel it here until it starts.");

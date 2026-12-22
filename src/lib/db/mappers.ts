@@ -36,6 +36,7 @@ export type BusinessRow = {
   booking_max_advance_days: number;
   booking_change_notice_min: number;
   booking_auto_confirm: boolean;
+  reminder_lead_min: number | null;
 };
 
 export function mapBusiness(row: BusinessRow): BusinessSettings {
@@ -54,6 +55,7 @@ export function mapBusiness(row: BusinessRow): BusinessSettings {
     bookingMaxAdvanceDays: row.booking_max_advance_days,
     bookingChangeNoticeMin: row.booking_change_notice_min,
     bookingAutoConfirm: row.booking_auto_confirm,
+    reminderLeadMin: row.reminder_lead_min,
   };
 }
 

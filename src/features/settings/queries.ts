@@ -10,7 +10,7 @@ import { mapBusiness, type BusinessRow } from "@/lib/db/mappers";
 import { createClient } from "@/lib/db/server";
 
 const COLUMNS =
-  "name, email, phone, address, timezone, slug, about, brand_color, online_booking_enabled, booking_interval_min, booking_min_notice_min, booking_max_advance_days, booking_change_notice_min, booking_auto_confirm";
+  "name, email, phone, address, timezone, slug, about, brand_color, online_booking_enabled, booking_interval_min, booking_min_notice_min, booking_max_advance_days, booking_change_notice_min, booking_auto_confirm, reminder_lead_min";
 
 /** Read by nearly every page for its time zone, so once per request. */
 export const getBusinessSettings = cache(async (): Promise<BusinessSettings> => {

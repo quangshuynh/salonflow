@@ -15,6 +15,8 @@ export type BookingSummary = {
   canRebook: boolean;
   /** Until when it can be changed, or why it can't. Null once it's over. */
   terms: string | null;
+  /** What the page's own address is good for. Null once it's over. */
+  aboutLink: string | null;
 };
 
 type Words = Pick<BookingSummary, "title" | "text">;
@@ -58,7 +60,16 @@ function over({ status, endsAt, salon }: Booking, now: number): Words {
 /** Everything a booking's own page says and offers, given how things stand. */
 export function bookingSummary(
   booking: Booking,
-  { now, news }: { now: number; news: BookingNews }
+  {
+    now,
+    news,
+    emailed = false,
+  }: {
+    now: number;
+    news: BookingNews;
+    /** Whether the salon's messages reach people, each with a link back here. */
+    emailed?: boolean;
+  }
 ): BookingSummary {
   const { status, startsAt, canChange, changeDeadline, salon } = booking;
   const upcoming = (status === "pending" || status === "confirmed") && Date.parse(startsAt) > now;
@@ -70,6 +81,7 @@ export function bookingSummary(
       canCancel: false,
       canRebook: salon.acceptingBookings,
       terms: null,
+      aboutLink: null,
     };
   }
 
@@ -98,5 +110,8 @@ export function bookingSummary(
     canCancel: canChange,
     canRebook: false,
     terms,
+    aboutLink: emailed
+      ? "It's in the email about this appointment too. Anyone who has it can change or cancel, so keep it to yourself."
+      : "It's the only way back here to change or cancel, and nobody will send it to you. Anyone who has it can do the same.",
   };
 }

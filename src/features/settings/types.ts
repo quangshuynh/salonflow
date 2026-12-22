@@ -18,4 +18,6 @@ export type BusinessSettings = {
   bookingChangeNoticeMin: number;
   /** False when the salon answers each request itself. */
   bookingAutoConfirm: boolean;
+  /** How long before a visit customers are reminded. Null for not at all. */
+  reminderLeadMin: number | null;
 };

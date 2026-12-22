@@ -3,11 +3,14 @@ import type { Metadata } from "next";
 import { AppearanceForm } from "@/components/settings/appearance-form";
 import { BusinessProfileForm } from "@/components/settings/business-profile-form";
 import { ClosedDays } from "@/components/settings/closed-days";
+import { CustomerEmail } from "@/components/settings/customer-email";
 import { HoursForm } from "@/components/settings/hours-form";
 import { OnlineBookingForm } from "@/components/settings/online-booking-form";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { TimeZoneForm } from "@/components/settings/time-zone-form";
 import { PageHeader } from "@/components/shared/page-header";
+import { emailReachesCustomers } from "@/features/notifications/provider";
+import { getSampleEmails } from "@/features/notifications/queries";
 import { getSalonSchedule } from "@/features/scheduling/queries";
 import { getBusinessSettings, getNow } from "@/features/settings/queries";
 import { addDays, timeZones, todayIn, zonedToInstant } from "@/lib/time";
@@ -15,7 +18,11 @@ import { addDays, timeZones, todayIn, zonedToInstant } from "@/lib/time";
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const [settings, now] = await Promise.all([getBusinessSettings(), getNow()]);
+  const [settings, now, samples] = await Promise.all([
+    getBusinessSettings(),
+    getNow(),
+    getSampleEmails(),
+  ]);
   const { name, email, phone, address, about, timeZone } = settings;
   const today = todayIn(timeZone, now);
   // Closed days can be entered up to two years out; past ones are done with.
@@ -76,6 +83,19 @@ export default async function SettingsPage() {
             changeNoticeMin: settings.bookingChangeNoticeMin,
             autoConfirm: settings.bookingAutoConfirm,
           }}
+        />
+      </SettingsSection>
+
+      <SettingsSection
+        id="customer-email"
+        title="Customer email"
+        description="Written for you whenever somebody books online, or their booking changes."
+      >
+        <CustomerEmail
+          key={settings.reminderLeadMin}
+          delivered={emailReachesCustomers()}
+          reminderLeadMin={settings.reminderLeadMin}
+          samples={samples}
         />
       </SettingsSection>
 

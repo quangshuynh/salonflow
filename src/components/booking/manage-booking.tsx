@@ -38,7 +38,7 @@ export function ManageBooking({
   const [cancelling, setCancelling] = useState(false);
   const [updating, startUpdate] = useTransition();
   const { salon, service, staff, startsAt, endsAt, price } = booking;
-  const { title, text, terms, upcoming, canMove, canCancel, canRebook } = summary;
+  const { title, text, terms, aboutLink, upcoming, canMove, canCancel, canRebook } = summary;
   const cancelled = booking.status === "cancelled";
 
   // It's booked, so nothing of it needs keeping on a device that may be shared.
@@ -176,15 +176,12 @@ export function ManageBooking({
       </div>
       {terms && <p className="mt-4 text-sm text-pretty text-muted-foreground">{terms}</p>}
 
-      {upcoming && (
+      {aboutLink && (
         <section aria-labelledby="keep" className="mt-8 border-t pt-6">
           <h2 id="keep" className="font-medium">
             Keep this page&apos;s link
           </h2>
-          <p className="mt-1 mb-3 text-sm text-pretty text-muted-foreground">
-            It&apos;s the only way back here to change or cancel, and nobody will send it to you.
-            Anyone who has it can do the same.
-          </p>
+          <p className="mt-1 mb-3 text-sm text-pretty text-muted-foreground">{aboutLink}</p>
           <div className="flex flex-wrap items-center gap-3">
             <CopyLink path={managePath(token)} size="touch" />
           </div>

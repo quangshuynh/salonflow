@@ -12,6 +12,7 @@ import { closureSchema, weekSchema, type ClosureValues } from "@/lib/validations
 import {
   bookingSettingsSchema,
   businessProfileSchema,
+  reminderSchema,
   timeZoneSchema,
   type BookingSettingsValues,
   type BusinessProfileValues,
@@ -104,6 +105,14 @@ export async function updateBookingSettings(
     booking_change_notice_min: settings.changeNoticeMin,
     booking_auto_confirm: settings.autoConfirm,
   });
+}
+
+/** How many minutes before a visit customers are reminded; null for not at all. */
+export async function updateReminder(leadMin: number | null): Promise<ActionResult> {
+  const parsed = reminderSchema.safeParse(leadMin);
+  if (!parsed.success) return { error: "Pick when to send reminders." };
+  if (!getSupabaseEnv()) return { error: DEMO };
+  return updateBusiness("update reminder", { reminder_lead_min: parsed.data });
 }
 
 /** Replaces the salon's weekly opening hours, all at once or not at all. */

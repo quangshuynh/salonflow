@@ -201,7 +201,7 @@ function toHtml(letter: Letter): string {
       </table>${
         link
           ? `
-      <p style="margin:0 0 24px;"><a href="${escapeHtml(link.href)}" style="display:inline-block;padding:11px 18px;background:${accent};color:#ffffff;border-radius:10px;font-weight:600;text-decoration:none;">${escapeHtml(link.label)}</a></p>`
+      <p style="margin:0 0 24px;"><a href="${escapeHtml(link.href)}" target="_blank" style="display:inline-block;padding:11px 18px;background:${accent};color:#ffffff;border-radius:10px;font-weight:600;text-decoration:none;">${escapeHtml(link.label)}</a></p>`
           : ""
       }
       ${after.map((text) => paragraph(text, quiet)).join("\n      ")}

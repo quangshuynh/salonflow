@@ -25,6 +25,7 @@ export const DEMO_BUSINESS: BusinessSettings = {
   bookingMaxAdvanceDays: 60,
   bookingChangeNoticeMin: 24 * 60,
   bookingAutoConfirm: false,
+  reminderLeadMin: 1440,
 };
 
 const SUNDAY = 0;

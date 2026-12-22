@@ -134,6 +134,7 @@ describe("mutations filtered out by RLS", () => {
       /couldn't save/i
     );
     expect((await settings.updateTimeZone("America/Chicago")).error).toMatch(/couldn't save/i);
+    expect((await settings.updateReminder(120)).error).toMatch(/couldn't save/i);
   });
 });
 
@@ -149,6 +150,7 @@ describe("mutations that do touch a row", () => {
     expect(await settings.updateBusinessProfile(BUSINESS)).toEqual({});
     expect(await settings.updateBookingSettings(BOOKING_SETTINGS)).toEqual({});
     expect(await settings.updateTimeZone("America/Chicago")).toEqual({});
+    expect(await settings.updateReminder(null)).toEqual({});
     expect(await staff.saveStaffSchedule(ID, WEEK)).toEqual({});
   });
 
@@ -225,6 +227,20 @@ describe("domain-specific failures", () => {
     expect(written("businesses", "update")).toEqual([{ timezone: "America/Chicago" }]);
   });
 
+  it("only sends on a reminder that leaves customers time to act on it", async () => {
+    const { written } = connect({ businesses: touched });
+    for (const wrong of [0, 5, 20_000, 90.5, Number.NaN]) {
+      expect((await settings.updateReminder(wrong)).error).toMatch(/pick when/i);
+    }
+    expect(written("businesses", "update")).toEqual([]);
+    await settings.updateReminder(120);
+    await settings.updateReminder(null);
+    expect(written("businesses", "update")).toEqual([
+      { reminder_lead_min: 120 },
+      { reminder_lead_min: null },
+    ]);
+  });
+
   it("keeps what the database said to itself", async () => {
     const broken: Answer = {
       data: null,
@@ -250,6 +266,7 @@ describe("domain-specific failures", () => {
       settings.updateBusinessProfile(BUSINESS),
       settings.updateBookingSettings(BOOKING_SETTINGS),
       settings.updateTimeZone("America/Chicago"),
+      settings.updateReminder(1440),
       settings.saveBusinessHours([]),
       settings.addClosure({ startsOn: "2026-06-18", endsOn: "2026-06-18", reason: "" }),
       settings.removeClosure(ID),

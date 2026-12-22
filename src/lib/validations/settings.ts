@@ -52,3 +52,7 @@ export const bookingSettingsSchema = z
   });
 
 export type BookingSettingsValues = z.infer<typeof bookingSettingsSchema>;
+
+/** The choices offered; the database accepts anything from an hour to a week. */
+export const REMINDER_CHOICES = [120, 1440, 2880, 4320] as const;
+export const reminderSchema = z.number().int().min(60).max(10_080).nullable();

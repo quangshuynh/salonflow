@@ -6,6 +6,7 @@ import { ManageBooking } from "@/components/booking/manage-booking";
 import { appointmentHref } from "@/features/appointments/calendar";
 import { getBooking, getDemoAppointmentId } from "@/features/booking/queries";
 import { bookingSummary, type BookingNews } from "@/features/booking/summary";
+import { emailReachesCustomers } from "@/features/notifications/provider";
 import { getNow } from "@/features/settings/queries";
 import type { SearchParams } from "@/lib/search-params";
 
@@ -48,7 +49,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
       <ManageBooking
         token={token}
         booking={booking}
-        summary={bookingSummary(booking, { now, news })}
+        summary={bookingSummary(booking, { now, news, emailed: emailReachesCustomers() })}
         news={news}
       />
     </BookingFrame>
