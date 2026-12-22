@@ -18,6 +18,7 @@
     "stack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs start",
     "stack:dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs dev",
     "stack:serve": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs serve",
+    "stack:mail": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs mail",
     "stack:reset": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs reset",
     "stack:stop": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs stop"
   },

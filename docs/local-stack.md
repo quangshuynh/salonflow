@@ -24,6 +24,7 @@ most work here doesn't need.
 npm run stack          # start it; the first time also makes the salons
 npm run stack:dev      # the app against it, http://localhost:3000
 npm run stack:serve    # the same as a production build
+npm run stack:mail     # send the email that is due, to the inbox on this machine
 npm run stack:reset    # apply the migrations afresh and make the salons again
 npm run stack:stop     # stop it; what's in it is kept for next time
 ```
@@ -46,13 +47,14 @@ that one database covers most of what a salon can be:
 | Lumen Skin & Lash | Phoenix, which has no daylight saving time | Paused |
 
 Every salon has staff with their own hours, breaks and time off, a planned
-closure, five weeks of past visits and two weeks of bookings ahead. One
-person is a customer of two of them, and one phone number belongs to
-different people in two of them. Neither may ever show.
+closure, nine weeks of past visits, two weeks of bookings ahead and a few
+bookings made online. One person is a customer of two of them, and one phone
+number belongs to different people in two of them. Neither may ever show.
 
 The owners sign up and enter their data through the same API the app uses,
-under row-level security: no script here has a key that skips those rules.
-Their email addresses are printed when the salons are made. Their passwords
+under row-level security. Only `stack:mail` has a key that skips those rules,
+because whoever sends email has to see every salon's queue
+([docs/notifications.md](notifications.md)). The owners' email addresses are printed when the salons are made. Their passwords
 are random, and are written with the booking links to
 `supabase/local-salons.json`, which git ignores.
 

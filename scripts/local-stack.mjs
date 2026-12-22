@@ -4,12 +4,14 @@
 //   npm run stack         start it, and make three salons to try it with
 //   npm run stack:dev     run the app against it
 //   npm run stack:serve   the same, as a production build
+//   npm run stack:mail    send the email that is due to the local inbox
 //   npm run stack:reset   apply the migrations afresh and make the salons again
 //   npm run stack:stop    stop it; what's in it is kept for next time
 //
 // Needs Docker. See docs/local-stack.md.
 
 import { relative } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { root, runNext, serveApp } from "./lib/app.mjs";
@@ -63,6 +65,28 @@ const commands = {
     const unreliable = values["unreliable-api"];
     const url = unreliable ? await startUnreliableApi(stack.url, Number(unreliable)) : stack.url;
     process.exit(await serveApp(["--port", values.port], appEnv({ ...stack, url })));
+  },
+
+  async mail() {
+    const { values } = parseArgs({
+      args: rest,
+      options: {
+        // Where the app is, for the links in the emails.
+        site: { type: "string", default: "http://localhost:3000" },
+        watch: { type: "boolean", default: false },
+      },
+    });
+    const stack = runningStack();
+    // Loads the app's own code, which nothing else here needs.
+    const { sendLocalMail } = await import("./lib/local-mail.mjs");
+    console.log(`Email goes to ${stack.mailbox} and nowhere else.`);
+    do {
+      const { simulated, retried, failed } = await sendLocalMail(stack, values.site);
+      if (simulated + retried + failed > 0 || !values.watch) {
+        console.log(`${simulated} put in the inbox, ${retried} to try again, ${failed} given up on.`);
+      }
+      if (values.watch) await wait(5000);
+    } while (values.watch);
   },
 
   stop() {
