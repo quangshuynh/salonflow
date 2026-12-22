@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { simultaneously, sql, sqlJson, type SqlResult } from "./database";
+import { holding, simultaneously, sql, sqlJson, trySql, type SqlResult } from "./database";
 
 /**
  * Two customers can look at the same free time and both press "Confirm". What
@@ -153,15 +153,7 @@ describe("the salon and a customer at once", () => {
       select pg_sleep(1.5);
       commit;`);
     // Arrives while the salon's transaction is open.
-    await sql(`
-      do $$
-      begin
-        for i in 1..500 loop
-          exit when exists (select 1 from pg_locks where locktype = 'advisory' and granted and objid = 7770002);
-          perform pg_sleep(0.02);
-        end loop;
-      end
-      $$;`);
+    await holding(7_770_002);
     const customer = await simultaneously([
       book({ token: "during", staff: "Ana", email: "g@example.com" }),
     ]);
@@ -169,5 +161,46 @@ describe("the salon and a customer at once", () => {
 
     expect(outcomes(customer).refusals).toEqual(["slot_unavailable"]);
     expect(await countAppointments()).toBe(1);
+  });
+});
+
+describe("another salon", () => {
+  it("can't hold up bookings by naming somebody who doesn't work there", async () => {
+    // The names of staff are public. A write that names one of another salon
+    // is refused in the end, but can be made to take its time about it: this
+    // one doesn't end before the customer has booked.
+    const rival = trySql(`
+      create function pg_temp.dawdle() returns interval language plpgsql as $$
+      begin
+        perform pg_advisory_lock(7770003);
+        for i in 1..500 loop
+          exit when exists (select 1 from customers where email = 'held-up@example.com');
+          perform pg_sleep(0.02);
+        end loop;
+        return interval '1 day';
+      end
+      $$;
+      do $$
+      declare theirs uuid; guest uuid; cut uuid;
+      begin
+        insert into businesses (name, slug) values ('Rival', '${ROUND.salon}-rival') returning id into theirs;
+        insert into customers (business_id, name) values (theirs, 'Nobody') returning id into guest;
+        insert into services (business_id, name, category, duration_min, price_cents)
+          values (theirs, 'Cut', 'hair', 60, 5000) returning id into cut;
+        insert into appointments (business_id, customer_id, staff_id, service_id, starts_at, ends_at)
+          select theirs, guest, s.id, cut, now(), now() + interval '1 hour'
+            from staff s join businesses b on b.id = s.business_id
+           where b.slug = '${ROUND.salon}' and s.name = 'Ana'
+           union all
+          select theirs, guest, gen_random_uuid(), cut, now() + pg_temp.dawdle(), now() + interval '2 days';
+      end
+      $$;`);
+    await holding(7_770_003);
+
+    const customer = await trySql(`
+      set lock_timeout = '2s';
+      ${book({ token: "held-up", staff: "Ana", email: "held-up@example.com" })}`);
+    expect(outcomes([customer])).toEqual({ booked: ["Ana"], refusals: [] });
+    expect(await rival).toMatchObject({ ok: false, error: expect.stringContaining("_fkey") });
   });
 });

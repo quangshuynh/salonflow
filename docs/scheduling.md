@@ -49,7 +49,8 @@ the rule is a constraint and not a check:
 - `appointments_no_overlap` is an exclusion constraint on person and occupied
   time. The second write waits for the first to commit and is then refused.
 - For appointments booked over another on purpose, which the constraint
-  skips, a lock per person makes writers take turns before they look.
+  skips, a lock per person makes writers take turns before they look. The
+  lock's name has the salon in it, so that nobody at another salon can hold it.
 - If a customer who doesn't mind who they see loses one person's slot, the
   next person who is free gets it. Otherwise they are told, keep everything
   they typed, and get that day's remaining times.

@@ -177,11 +177,16 @@ begin
   -- time would look free to the next caller. The lock makes everyone writing
   -- to one person's diary take turns: the check below then sees whatever the
   -- previous writer committed, instead of racing it.
+  --
+  -- The salon is part of the lock's name because this runs before anything
+  -- has checked that the person works there. Staff ids are public: without
+  -- it, a write at another salon could keep this one waiting.
   if new.status in ('pending', 'confirmed')
      and (retimed
           or new.status is distinct from old.status
           or new.overlap_allowed is distinct from old.overlap_allowed) then
-    perform pg_advisory_xact_lock(hashtextextended('appointments:' || new.staff_id, 0));
+    perform pg_advisory_xact_lock(
+      hashtextextended('appointments:' || new.business_id || ':' || new.staff_id, 0));
 
     if not new.overlap_allowed and exists (
       select 1

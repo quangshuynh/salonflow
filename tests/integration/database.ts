@@ -33,6 +33,21 @@ export async function sqlJson<T>(query: string): Promise<T> {
   return JSON.parse(await sql(query)) as T;
 }
 
+/** Waits until some other session has got as far as taking this lock. */
+export async function holding(key: number): Promise<void> {
+  await sql(`
+    do $$
+    begin
+      for i in 1..500 loop
+        exit when exists (
+          select 1 from pg_locks where locktype = 'advisory' and granted and objid = ${key});
+        perform pg_sleep(0.02);
+      end loop;
+    end
+    $$;
+  `);
+}
+
 /** An arbitrary key nothing else in the schema locks. */
 const GATE = 7_770_001;
 
@@ -64,17 +79,7 @@ export async function simultaneously(sessions: string[]): Promise<SqlResult[]> {
     $$;
   `);
   // Give the gatekeeper time to take the lock before anyone queues behind it.
-  await sql(`
-    do $$
-    begin
-      for i in 1..500 loop
-        exit when exists (
-          select 1 from pg_locks where locktype = 'advisory' and granted and objid = ${GATE});
-        perform pg_sleep(0.02);
-      end loop;
-    end
-    $$;
-  `);
+  await holding(GATE);
   const results = await Promise.all(
     sessions.map((statements) =>
       trySql(`do $$ begin perform pg_advisory_lock_shared(${GATE}); end $$;\n${statements}`)
