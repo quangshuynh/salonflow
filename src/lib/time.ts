@@ -57,6 +57,13 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+/** Every zone somebody might live in, as "Region/City". */
+export function timeZones(): string[] {
+  return Intl.supportedValuesOf("timeZone").filter(
+    (zone) => isValidTimeZone(zone) && !zone.startsWith("Etc/")
+  );
+}
+
 /** The wall clock at an instant, written as if it were UTC. */
 function wallClockAt(instant: number, timeZone: string): number {
   const parts: Record<string, number> = {};
@@ -139,6 +146,17 @@ export function isLocalDate(value: string): boolean {
     // Rejects 2026-02-30, which Date.parse would roll over in some engines.
     toDate(utcMidnight(value)) === value
   );
+}
+
+/** Minutes after midnight for a time input's "14:05". */
+export function clockToMinutes(clock: string): number {
+  const [hours, minutes] = clock.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+export function minutesToClock(minutes: number): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
 export type DayClock = {

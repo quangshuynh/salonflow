@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDays,
+  clockToMinutes,
   daysBetween,
   isValidTimeZone,
-  toZoned,
+  minutesToClock,
+  timeZones,
   todayIn,
+  toZoned,
   weekdayOf,
   zonedToInstant,
 } from "@/lib/time";
@@ -137,5 +140,25 @@ describe("isValidTimeZone", () => {
     expect(isValidTimeZone("Mars/Olympus_Mons")).toBe(false);
     expect(isValidTimeZone("+05:00")).toBe(false);
     expect(isValidTimeZone("")).toBe(false);
+  });
+});
+
+describe("clock values", () => {
+  it("reads and writes what a time input holds", () => {
+    expect(clockToMinutes("00:00")).toBe(0);
+    expect(clockToMinutes("14:05")).toBe(845);
+    expect(minutesToClock(845)).toBe("14:05");
+    expect(minutesToClock(0)).toBe("00:00");
+  });
+});
+
+describe("timeZones", () => {
+  it("lists names that are all usable, and none that are bare offsets", () => {
+    const zones = timeZones();
+    expect(zones).toContain("America/Chicago");
+    expect(zones).toContain("Europe/London");
+    expect(zones.length).toBeGreaterThan(300);
+    expect(zones.filter((zone) => !isValidTimeZone(zone))).toEqual([]);
+    expect(zones.filter((zone) => zone.startsWith("Etc/"))).toEqual([]);
   });
 });
