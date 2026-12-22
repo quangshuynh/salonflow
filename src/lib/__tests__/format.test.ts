@@ -12,6 +12,7 @@ import {
   formatTimeRange,
   formatWait,
   sentence,
+  telHref,
   zoneLabel,
 } from "@/lib/format";
 
@@ -108,4 +109,12 @@ it("ends a sentence once, also after a name with a full stop of its own", () => 
   expect(sentence("Contact Harbor & Vine")).toBe("Contact Harbor & Vine.");
   expect(sentence("Contact Glow & Co.")).toBe("Contact Glow & Co.");
   expect(sentence("Contact Who's Next?")).toBe("Contact Who's Next?");
+});
+
+describe("telHref", () => {
+  it("dials the number, whatever it is punctuated with, and its extension", () => {
+    expect(telHref("(555) 010-2030")).toBe("tel:5550102030");
+    expect(telHref("+44 20 7946 0958")).toBe("tel:+442079460958");
+    expect(telHref("555.010.2030 x12")).toBe("tel:5550102030;ext=12");
+  });
 });

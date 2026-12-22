@@ -501,8 +501,8 @@ begin
   if char_length(contact_name) not between 1 and 100
      or char_length(contact_email) > 254
      or contact_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$'
-     or contact_phone !~ '^[0-9+(). -]{7,30}$'
-     or char_length(regexp_replace(contact_phone, '\D', '', 'g')) < 7
+     or contact_phone !~ '^[0-9+(). -]{7,30}( x[0-9]{1,6})?$'
+     or char_length(regexp_replace(split_part(contact_phone, 'x', 1), '\D', '', 'g')) < 7
      or char_length(contact_note) > 500 then
     raise exception 'invalid_contact' using errcode = '22023';
   end if;

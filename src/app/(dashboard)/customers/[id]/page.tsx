@@ -10,7 +10,7 @@ import { splitVisits } from "@/features/appointments/helpers";
 import { getCustomerAppointments } from "@/features/appointments/queries";
 import { getCustomerById } from "@/features/customers/queries";
 import { getBusinessSettings, getNow } from "@/features/settings/queries";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, telHref } from "@/lib/format";
 import { todayIn, zonedToInstant } from "@/lib/time";
 
 export async function generateMetadata({
@@ -44,7 +44,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{name}</h1>
             <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
               {phone && (
-                <a href={`tel:${phone}`} className="underline underline-offset-4">
+                <a href={telHref(phone)} className="underline underline-offset-4">
                   {phone}
                 </a>
               )}

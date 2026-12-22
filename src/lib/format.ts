@@ -133,6 +133,12 @@ export function countOf(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
 
+/** What dials a number, for a link: "tel:5550102030;ext=12". */
+export function telHref(phone: string): string {
+  const [number, extension] = phone.split("x").map((part) => part.replace(/[^\d+]/g, ""));
+  return `tel:${number}${extension ? `;ext=${extension}` : ""}`;
+}
+
 /** With a full stop, unless it ends in a name that has one, like "Glow & Co." */
 export function sentence(text: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;

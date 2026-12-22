@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CalendarPlus } from "lucide-react";
 
 import { AppointmentCard, CardTotals } from "@/components/booking/appointment-card";
-import { mapHref, telHref } from "@/components/booking/contact-links";
+import { mapHref } from "@/components/booking/contact-links";
 import { textLink } from "@/components/booking/text-link";
 import { ZoneNote } from "@/components/booking/zone-note";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -18,7 +18,7 @@ import { bookingPath, managePath } from "@/features/booking/paths";
 import { selectionQuery } from "@/features/booking/selection";
 import type { BookingNews, BookingSummary } from "@/features/booking/summary";
 import type { Booking } from "@/features/booking/types";
-import { formatDay, formatDuration, formatMoney, formatTime } from "@/lib/format";
+import { formatDay, formatDuration, formatMoney, formatTime, telHref } from "@/lib/format";
 import { MINUTE_MS, toZoned } from "@/lib/time";
 import { cn } from "@/lib/utils";
 

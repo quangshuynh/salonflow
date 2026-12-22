@@ -3,6 +3,7 @@ import type { ZodType } from "zod";
 
 import { appointmentSchema } from "@/lib/validations/appointment";
 import { newPasswordSchema } from "@/lib/validations/auth";
+import { bookingContactSchema } from "@/lib/validations/booking";
 import { customerSchema } from "@/lib/validations/customer";
 import { closureSchema, timeOffSchema, weekSchema } from "@/lib/validations/schedule";
 import { serviceSchema } from "@/lib/validations/service";
@@ -61,6 +62,37 @@ describe("newPasswordSchema", () => {
     // It counts bytes, and these letters take two each.
     expect(refused("é".repeat(36))).toEqual([]);
     expect(refused("é".repeat(37))).toEqual(["password"]);
+  });
+});
+
+describe("bookingContactSchema", () => {
+  const VALID = {
+    name: "Avery Lee",
+    email: "avery@example.com",
+    phone: "(555) 010-2030",
+    note: "",
+  };
+
+  it("takes a phone number the way phones and address books copy it", () => {
+    const read = (phone: string) => bookingContactSchema.parse({ ...VALID, phone }).phone;
+    // Marks nobody can see, spaces that don't break, and somebody's nicer dash.
+    expect(read("\u202a+1\u00a0(555)\u00a0010\u20112030\u202c")).toBe("+1 (555) 010-2030");
+    expect(read(" 555\u2013010\u20132030 ")).toBe("555-010-2030");
+    expect(read("\uff0b1 555\u2009010 2030")).toBe("+1 555 010 2030");
+  });
+
+  it("takes the extension of somebody who books from work", () => {
+    const read = (phone: string) => bookingContactSchema.parse({ ...VALID, phone }).phone;
+    expect(read("555-010-2030 x12")).toBe("555-010-2030 x12");
+    expect(read("(555) 010-2030, Ext. 12")).toBe("(555) 010-2030 x12");
+    expect(read("555 010 2030 extension 4401")).toBe("555 010 2030 x4401");
+  });
+
+  it("still wants a whole number, and nothing but one", () => {
+    const wrong = ["555-01", "555-01 x2030", "\u202a\u202c", "555-FLOWERS", "555 010 2030 x", "call me"];
+    for (const phone of ["", ...wrong, "5".repeat(31)]) {
+      expect(problems(bookingContactSchema, { ...VALID, phone })).toContain("phone");
+    }
   });
 });
 

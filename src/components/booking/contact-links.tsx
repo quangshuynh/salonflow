@@ -1,12 +1,11 @@
 import { textLink } from "@/components/booking/text-link";
 import type { SalonIdentity } from "@/features/booking/types";
+import { telHref } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Opens the address in whatever the device uses for maps. */
 export const mapHref = (address: string) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-
-export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
 /** Ways to reach a salon, for when doing it online isn't the answer. */
 export function ContactLinks({ phone, email }: Pick<SalonIdentity, "phone" | "email">) {

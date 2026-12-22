@@ -31,7 +31,14 @@ import {
 import { isOpenStatus } from "@/features/appointments/constants";
 import type { BookingOptions } from "@/features/appointments/options";
 import { attempt } from "@/lib/attempt";
-import { formatDay, formatDuration, formatMoney, formatTimeRange, sentence } from "@/lib/format";
+import {
+  formatDay,
+  formatDuration,
+  formatMoney,
+  formatTimeRange,
+  sentence,
+  telHref,
+} from "@/lib/format";
 import { todayIn, toZoned } from "@/lib/time";
 import type { AppointmentStatus, AppointmentWithRelations } from "@/types";
 
@@ -240,7 +247,7 @@ function Summary({
       </SheetDescription>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {phone && (
-          <a className="inline-flex items-center gap-1.5 underline underline-offset-4" href={`tel:${phone}`}>
+          <a className="inline-flex items-center gap-1.5 underline underline-offset-4" href={telHref(phone)}>
             <Phone className="size-4 text-muted-foreground" aria-hidden />
             {phone}
           </a>

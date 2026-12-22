@@ -1,11 +1,11 @@
 import { ChevronDown, Clock, Mail, MapPin, Phone } from "lucide-react";
 
-import { mapHref, telHref } from "@/components/booking/contact-links";
+import { mapHref } from "@/components/booking/contact-links";
 import { textLink } from "@/components/booking/text-link";
 import { weeklyHours, type openingToday } from "@/features/booking/opening";
 import { bookingPath } from "@/features/booking/paths";
 import type { SalonPage } from "@/features/booking/types";
-import { formatDays } from "@/lib/format";
+import { formatDays, telHref } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function Detail({ icon: Icon, children }: { icon: typeof Clock; children: React.ReactNode }) {

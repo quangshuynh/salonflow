@@ -309,6 +309,8 @@ select test.raises_message($$select test.book_online('z2', test.la(7, '14:00'), 
   'invalid_contact', 'refuse: an address that is not one');
 select test.raises_message($$select test.book_online('z3', test.la(7, '14:00'), phone => 'call me')$$,
   'invalid_contact', 'refuse: a phone number without digits');
+select test.raises_message($$select test.book_online('z3', test.la(7, '14:00'), phone => '555-01 x2030')$$,
+  'invalid_contact', 'refuse: an extension of half a number');
 select test.raises_message($$select test.book_online('z4', test.la(7, '14:00'), note => repeat('x', 501))$$,
   'invalid_contact', 'refuse: an essay');
 select test.raises_message(
@@ -330,7 +332,7 @@ select test.raises_message(
 
 -- ── Whose record it lands on ─────────────────────────────────────────────
 
-select test.book_online('match', test.la(8, '09:00'), email => 'NADIA@example.com', name => 'N. Noor', phone => '555-0999') is not null as ok \gset
+select test.book_online('match', test.la(8, '09:00'), email => 'NADIA@example.com', name => 'N. Noor', phone => '555-0999 x12') is not null as ok \gset
 reset role;
 
 select test.eq(
@@ -341,7 +343,7 @@ select test.eq(
   row('Nadia Noor', 'nadia@example.com', '555-0111')::text,
   'customer: an anonymous form does not overwrite the salon''s record');
 select test.eq(
-  (select contact_phone from appointments where contact_name = 'N. Noor'), '555-0999',
+  (select contact_phone from appointments where contact_name = 'N. Noor'), '555-0999 x12',
   'customer: what they typed is kept with the booking instead');
 select test.eq(
   (select count(*) from customers where business_id = :'SALON' and email = 'new@example.com'), 1::bigint,

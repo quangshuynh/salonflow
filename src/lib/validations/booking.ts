@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isLocalDate } from "@/lib/time";
+import { phoneSchema } from "@/lib/validations/phone";
 
 /**
  * What a customer types when they book. The database checks the same limits
@@ -19,13 +20,7 @@ export const bookingContactSchema = z.object({
     .min(1, "Enter your email address")
     .max(254, "Email address is too long")
     .pipe(z.email("Enter an email address like name@example.com")),
-  phone: z
-    .string()
-    .trim()
-    .min(1, "Enter your phone number")
-    .max(30, "Phone number is too long")
-    .regex(/^[0-9+(). -]+$/, "Use only digits, spaces and + ( ) . -")
-    .refine((value) => value.replace(/\D/g, "").length >= 7, "Enter a full phone number"),
+  phone: phoneSchema,
   note: z.string().trim().max(500, "Keep your note to 500 characters or fewer"),
 });
 
