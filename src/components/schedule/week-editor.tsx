@@ -54,7 +54,7 @@ export function WeekEditor({
             key={weekday}
             role="group"
             aria-labelledby={`${id}-${weekday}`}
-            className="grid gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[6.5rem_1fr_auto]"
+            className="grid gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[6.5rem_auto_1fr]"
           >
             <span id={`${id}-${weekday}`} className="text-sm font-medium sm:pt-1.5">
               {name}
@@ -69,7 +69,7 @@ export function WeekEditor({
                 const field = {
                   type: "time",
                   required: true,
-                  className: "w-28",
+                  className: "w-31 shrink-0",
                   "aria-invalid": error ? true : undefined,
                   "aria-describedby": error ? `${id}-${index}-error` : undefined,
                 } as const;
@@ -113,7 +113,7 @@ export function WeekEditor({
                 );
               })}
             </div>
-            <div className="flex flex-wrap items-start gap-1 max-sm:-ml-2.5">
+            <div className="flex flex-wrap items-start gap-1 max-sm:-ml-2.5 sm:justify-end">
               {weekday === model && others && (
                 <Button
                   type="button"

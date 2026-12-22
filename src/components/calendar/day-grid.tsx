@@ -13,7 +13,6 @@ import type { DaySpan, PlacedAppointment } from "@/features/appointments/helpers
 import {
   formatClock,
   formatClockBrief,
-  formatClockRange,
   formatDay,
   formatTimeRange,
 } from "@/lib/format";
@@ -129,11 +128,15 @@ function ColumnHeading({ column, closed }: { column: DayColumn; closed: boolean 
   return (
     <div className="sticky top-0 z-20 flex flex-col border-b border-l bg-background px-3 py-2">
       <h3 className="truncate font-medium">{member.name}</h3>
-      <p className="truncate text-xs text-muted-foreground tabular-nums">
+      <p className="text-xs text-muted-foreground tabular-nums">
         {!closed && hours.length > 0 && (
-          <>{hours.map((span) => formatClockRange(span.startsMin, span.endsMin)).join(", ")}, </>
+          <span className="block truncate">
+            {hours
+              .map((span) => `${formatClockBrief(span.startsMin)} – ${formatClockBrief(span.endsMin)}`)
+              .join(", ")}
+          </span>
         )}
-        {describeDay(column, closed)}
+        <span className="block truncate">{describeDay(column, closed)}</span>
       </p>
     </div>
   );

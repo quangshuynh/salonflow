@@ -15,6 +15,8 @@ import { attempt } from "@/lib/attempt";
 import { businessProfileSchema, type BusinessProfileValues } from "@/lib/validations/settings";
 
 export function BusinessProfileForm({ defaultValues }: { defaultValues: BusinessProfileValues }) {
+  // `register` only fills a field in once the page has hydrated. Passing the
+  // value as well means nobody sees their salon's details blank until then.
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   const {
@@ -44,23 +46,23 @@ export function BusinessProfileForm({ defaultValues }: { defaultValues: Business
     <form onSubmit={handleSubmit(save)} noValidate aria-busy={pending}>
       <FieldGroup>
         <FormField label="Name" error={errors.name}>
-          {(field) => <Input {...field} {...register("name")} autoComplete="organization" required />}
+          {(field) => <Input {...field} {...register("name")} defaultValue={defaultValues.name} autoComplete="organization" required />}
         </FormField>
         <div className="grid gap-5 sm:grid-cols-2">
           <FormField label="Email" error={errors.email}>
             {(field) => (
-              <Input {...field} {...register("email")} type="email" autoComplete="email" required />
+              <Input {...field} {...register("email")} defaultValue={defaultValues.email} type="email" autoComplete="email" required />
             )}
           </FormField>
           <FormField label="Phone" error={errors.phone}>
             {(field) => (
-              <Input {...field} {...register("phone")} type="tel" autoComplete="tel" required />
+              <Input {...field} {...register("phone")} defaultValue={defaultValues.phone} type="tel" autoComplete="tel" required />
             )}
           </FormField>
         </div>
         <FormField label="Address" error={errors.address}>
           {(field) => (
-            <Input {...field} {...register("address")} autoComplete="street-address" required />
+            <Input {...field} {...register("address")} defaultValue={defaultValues.address} autoComplete="street-address" required />
           )}
         </FormField>
         <FormField
@@ -69,7 +71,7 @@ export function BusinessProfileForm({ defaultValues }: { defaultValues: Business
           hint="A sentence or two for the top of your booking page."
           error={errors.about}
         >
-          {(field) => <Textarea {...field} {...register("about")} rows={3} />}
+          {(field) => <Textarea {...field} {...register("about")} defaultValue={defaultValues.about} rows={3} />}
         </FormField>
         <SaveRow error={errors.root} pending={pending} changed={isDirty} />
       </FieldGroup>

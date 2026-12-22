@@ -22,7 +22,7 @@ export function RequestList({ requests }: { requests: AppointmentWithRelations[]
       <h2 id="requests" ref={heading} tabIndex={-1} className="font-medium outline-none">
         {requests.length === 1 ? "1 request to answer" : `${requests.length} requests to answer`}
       </h2>
-      <ul className="divide-y divide-amber-600/20 rounded-xl border border-amber-600/40 bg-amber-50 dark:divide-amber-300/20 dark:border-amber-300/30 dark:bg-amber-950/40">
+      <ul className="divide-y divide-amber-600/20 rounded-xl border border-amber-600/40 bg-amber-50 dark:divide-amber-300/15 dark:border-amber-300/25 dark:bg-amber-950/25">
         {requests.map((request) => (
           <Request
             key={request.id}
@@ -68,9 +68,9 @@ function Request({
   }
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-3" aria-busy={pending}>
+    <li className="flex flex-col gap-3 px-4 py-2.5" aria-busy={pending}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 text-sm">
+        <div className="grid min-w-0 flex-1 basis-64 gap-x-4 text-sm md:grid-cols-[1fr_1.3fr_1.5fr] md:items-center">
           <p className="font-medium">
             <button
               type="button"

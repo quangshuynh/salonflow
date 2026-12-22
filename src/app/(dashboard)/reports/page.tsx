@@ -29,8 +29,11 @@ import { oneOf, type SearchParams } from "@/lib/search-params";
 export const metadata: Metadata = { title: "Reports" };
 
 const LABELS: Record<ReportDays, string> = { 7: "7 days", 28: "4 weeks", 91: "13 weeks" };
-/** The first is what the page opens with. */
-const CHOICES = [28, 7, 91] as const satisfies readonly ReportDays[];
+const OPENS_WITH: ReportDays = 28;
+
+/** Compared as shown, so "$61, down from $61" can't happen. */
+const wholeDollars = (amount: number | null | undefined) =>
+  amount === null || amount === undefined ? null : Math.round(amount);
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
@@ -40,10 +43,11 @@ export default async function ReportsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
-  const chosen = oneOf(params.days, REPORT_PERIODS.map(String), String(CHOICES[0]));
+  const chosen = oneOf(params.days, REPORT_PERIODS.map(String), String(OPENS_WITH));
   const report = await getReport(Number(chosen) as ReportDays);
   const { totals, previous } = report;
   const missed = totals.cancelled + totals.noShows;
+  const ticket = wholeDollars(totals.averageTicket);
 
   return (
     <FilterArea params={params}>
@@ -58,7 +62,8 @@ export default async function ReportsPage({
             name="days"
             label="Period"
             value={chosen}
-            options={CHOICES.map((days) => ({ value: String(days), label: LABELS[days] }))}
+            initial={String(OPENS_WITH)}
+            options={REPORT_PERIODS.map((days) => ({ value: String(days), label: LABELS[days] }))}
           />
         </PageHeader>
 
@@ -77,10 +82,8 @@ export default async function ReportsPage({
               },
               {
                 label: "Average visit",
-                value: totals.averageTicket === null ? "None yet" : formatMoney(totals.averageTicket),
-                note: describeChange(totals.averageTicket, previous?.averageTicket, (value) =>
-                  formatMoney(Math.round(value))
-                ),
+                value: ticket === null ? "None yet" : formatMoney(ticket),
+                note: describeChange(ticket, wholeDollars(previous?.averageTicket), formatMoney),
               },
               {
                 label: "Booked online",

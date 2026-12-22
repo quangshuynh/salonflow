@@ -80,21 +80,26 @@ export function FilterTabs({
   label,
   value,
   options,
+  initial = options[0]?.value,
 }: {
-  /** The parameter to set. The first option is the default and leaves it out. */
+  /** The parameter to set. */
   name: string;
   label: string;
   value: string;
   options: SelectOption[];
+  /** What applies when the address says nothing; the first unless given. */
+  initial?: string;
 }) {
   const { params } = useFilters();
   const pathname = usePathname();
   return (
     <nav aria-label={label} className="inline-flex rounded-lg bg-muted p-0.5">
-      {options.map((option, index) => (
+      {options.map((option) => (
         <FilterLink
           key={option.value}
-          href={hrefWith(pathname, params, { [name]: index === 0 ? null : option.value })}
+          href={hrefWith(pathname, params, {
+            [name]: option.value === initial ? null : option.value,
+          })}
           aria-current={option.value === value ? "page" : undefined}
           className={cn(
             "flex h-7 items-center rounded-md px-3 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",

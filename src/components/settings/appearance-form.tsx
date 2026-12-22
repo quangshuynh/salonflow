@@ -4,6 +4,7 @@ import { useTheme } from "next-themes";
 
 import { FormField } from "@/components/shared/form-field";
 import { SelectField } from "@/components/shared/select-field";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 const THEMES = [
   { value: "light", label: "Light" },
@@ -12,9 +13,9 @@ const THEMES = [
 ];
 
 export function AppearanceForm() {
-  // `theme` is undefined until after hydration, so the select shows its
-  // placeholder on the server and first client render, and the two match.
   const { theme, setTheme } = useTheme();
+  // The choice is kept in this browser, so the server can't render it.
+  const hydrated = useHydrated();
   return (
     <FormField label="Theme">
       {(field) => (
@@ -22,7 +23,7 @@ export function AppearanceForm() {
           {...field}
           className="max-w-60"
           options={THEMES}
-          value={theme}
+          value={hydrated ? theme : null}
           onChange={setTheme}
           placeholder="Choose a theme"
         />

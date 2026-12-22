@@ -45,7 +45,7 @@ export default async function AppointmentsPage({
       <div className="flex flex-col gap-6">
         <PageHeader
           title="Appointments"
-          description={`${countOf(total, search.when === "upcoming" ? "upcoming appointment" : "past appointment")}${filtered ? " found" : ""}`}
+          description={`${countOf(total, "appointment")} ${search.when === "upcoming" ? "from today on" : "before today"}`}
         >
           <NewAppointmentButton />
         </PageHeader>
