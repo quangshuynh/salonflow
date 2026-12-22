@@ -90,7 +90,7 @@ insert into staff_time_off (business_id, staff_id, starts_at, ends_at)
   values (:'SALON', :'ANA', '2030-01-02 00:00+00', '2030-01-03 00:00+00');
 select create_booking('account-salon', :'CUT', null,
   date_trunc('day', now()) + interval '3 days 12 hours',
-  'Rita', 'rita@example.com', '555-0100', null, 6000, repeat('a', 43)) is not null as booked \gset
+  'Rita', 'rita@example.com', '555-0100', null, 6000, repeat('7', 43)) is not null as booked \gset
 select test.ok(:'booked', 'closing: a customer has booked in the meantime');
 
 set role authenticated;
@@ -190,7 +190,7 @@ select test.eq((select count(*) from businesses where id = :'SALON'), 0::bigint,
 select test.eq(
   (select count(*) from private.booking_links where appointment_id not in (select id from appointments)),
   0::bigint, 'deleting: nor links to what its customers booked');
-select test.eq(get_booking(repeat('a', 43)), null::jsonb, 'deleting: which now lead nowhere');
+select test.eq(get_booking(repeat('7', 43)), null::jsonb, 'deleting: which now lead nowhere');
 select test.eq(
   (select array_agg(email order by email) from auth.users where email like '%account.example'),
   array['nobody@account.example', 'owner@other-account.example'],
