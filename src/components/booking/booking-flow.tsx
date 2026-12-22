@@ -19,9 +19,15 @@ import { quietButton, textLink } from "@/components/booking/text-link";
 import { TimePicker } from "@/components/booking/time-picker";
 import { ZoneNote } from "@/components/booking/zone-note";
 import { FormError } from "@/components/shared/form-error";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { createBooking } from "@/features/booking/actions";
-import { getDraft, onDraftChange, saveContact } from "@/features/booking/draft";
+import {
+  forgetBooked,
+  getBooked,
+  getDraft,
+  onDraftChange,
+  saveContact,
+} from "@/features/booking/draft";
 import { settle, UNANSWERED, type BookingResult } from "@/features/booking/errors";
 import type { openingToday } from "@/features/booking/opening";
 import { bookingPath, managePath } from "@/features/booking/paths";
@@ -69,6 +75,11 @@ export function BookingFlow({
   const draft = useSyncExternalStore(
     onDraftChange,
     () => getDraft(salon.slug),
+    () => null
+  );
+  const booked = useSyncExternalStore(
+    onDraftChange,
+    () => getBooked(salon.slug),
     () => null
   );
   const contact = draft && bookingContactSchema.safeParse(draft.contact).data;
@@ -162,6 +173,22 @@ export function BookingFlow({
             .
           </p>
         </div>
+      </>
+    );
+  }
+
+  if (booked) {
+    return (
+      <>
+        <SalonHeader salon={salon} opening={opening} compact />
+        <JustBooked
+          title={salon.autoConfirm ? "Your appointment is booked" : "Your request is sent"}
+          href={managePath(booked)}
+          onAnother={() => {
+            forgetBooked(salon.slug);
+            go("service", { service: null, staff: undefined, startsAt: null });
+          }}
+        />
       </>
     );
   }
@@ -363,6 +390,42 @@ export function BookingFlow({
           {totals}
         </AppointmentCard>
       </aside>
+    </div>
+  );
+}
+
+/** For whoever goes back to the form, wondering whether it worked. */
+function JustBooked({
+  title,
+  href,
+  onAnother,
+}: {
+  title: string;
+  href: string;
+  onAnother: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div className="max-w-xl">
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="text-2xl font-semibold tracking-tight text-balance outline-none"
+      >
+        {title}
+      </h2>
+      <p className="mt-2 text-pretty text-muted-foreground">
+        It has a page of its own, where you can check, move or cancel it.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <ButtonLink href={href} size="touch">
+          See your appointment
+        </ButtonLink>
+        <Button size="touch" variant="outline" onClick={onAnother}>
+          Book another
+        </Button>
+      </div>
     </div>
   );
 }

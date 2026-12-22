@@ -26,6 +26,8 @@ const keyFor = (slug: string) => `salonflow:booking:${slug}`;
 
 /** What this page has in memory; storage may be full, blocked or cleared. */
 const drafts = new Map<string, BookingDraft>();
+/** The token each salon's last draft was booked with. Never kept anywhere else. */
+const booked = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 /**
@@ -74,13 +76,26 @@ export function saveContact(slug: string, contact: BookingContact) {
   keep(slug, { ...getDraft(slug), contact });
 }
 
-export function clearDraft(slug: string) {
+/**
+ * It's booked: nothing of it is left on a device that may be shared. Only this
+ * page remembers which booking it became, for whoever goes back to the form.
+ */
+export function finishDraft(slug: string, token: string) {
   drafts.delete(slug);
+  booked.set(slug, token);
   try {
     window.sessionStorage.removeItem(keyFor(slug));
   } catch {
     // Nothing was stored, then.
   }
+  for (const listener of listeners) listener();
+}
+
+export const getBooked = (slug: string): string | null => booked.get(slug) ?? null;
+
+/** For somebody who wants another one. */
+export function forgetBooked(slug: string) {
+  booked.delete(slug);
   for (const listener of listeners) listener();
 }
 

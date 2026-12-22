@@ -12,7 +12,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CopyLink } from "@/components/shared/copy-link";
 import { Button, ButtonLink, buttonVariants } from "@/components/ui/button";
 import { cancelBooking } from "@/features/booking/actions";
-import { clearDraft } from "@/features/booking/draft";
+import { finishDraft } from "@/features/booking/draft";
 import { settle, UNANSWERED } from "@/features/booking/errors";
 import { bookingPath, managePath } from "@/features/booking/paths";
 import { selectionQuery } from "@/features/booking/selection";
@@ -41,10 +41,12 @@ export function ManageBooking({
   const { title, text, terms, aboutLink, upcoming, canMove, canCancel, canRebook } = summary;
   const cancelled = booking.status === "cancelled";
 
-  // It's booked, so nothing of it needs keeping on a device that may be shared.
   useEffect(() => {
-    if (news === "booked" || news === "earlier") clearDraft(salon.slug);
-  }, [news, salon.slug]);
+    if (news === "booked" || news === "earlier") finishDraft(salon.slug, token);
+    // The page they started from is kept for the Back button, with the time
+    // it had then. A refresh throws all of those away.
+    if (news === "moved") router.refresh();
+  }, [news, router, salon.slug, token]);
 
   // Straight from the form that did it, or changed since: either way the news
   // is at the top, so carry on from there.

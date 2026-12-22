@@ -43,4 +43,10 @@ test("moving goes back to the appointment, at its new time", async ({ page, town
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Your appointment has moved");
   await expect(heading).toBeFocused();
+  await expect(page.getByText(chosen, { exact: true })).toBeVisible();
+
+  // The page they came from knows about it too.
+  await page.goBack();
+  await expect(heading).toHaveText("You're booked");
+  await expect(page.getByText(chosen, { exact: true })).toBeVisible();
 });

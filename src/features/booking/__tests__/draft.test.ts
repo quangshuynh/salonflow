@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearDraft, getDraft, newToken, saveContact } from "@/features/booking/draft";
+import {
+  finishDraft,
+  forgetBooked,
+  getBooked,
+  getDraft,
+  newToken,
+  saveContact,
+} from "@/features/booking/draft";
 import { bookingTokenSchema } from "@/lib/validations/booking";
 
 const contact = { name: "Ana Ruiz", email: "ana@example.com", phone: "555 010 1234", note: "" };
@@ -25,8 +32,10 @@ let storage = memoryStorage();
 beforeEach(() => {
   storage = memoryStorage();
   vi.stubGlobal("window", { sessionStorage: storage });
-  clearDraft("glow");
-  clearDraft("other");
+  for (const slug of ["glow", "other"]) {
+    finishDraft(slug, "");
+    forgetBooked(slug);
+  }
 });
 
 describe("newToken", () => {
@@ -55,10 +64,20 @@ describe("a booking in progress", () => {
   it("forgets the person and starts a new token once booked", () => {
     saveContact("glow", contact);
     const { token } = getDraft("glow");
-    clearDraft("glow");
+    finishDraft("glow", token);
     expect(storage.items.size).toBe(0);
     expect(getDraft("glow").contact.name).toBe("");
     expect(getDraft("glow").token).not.toBe(token);
+  });
+
+  it("remembers what it became for whoever goes back, but not on the device", async () => {
+    const { token } = getDraft("glow");
+    expect(getBooked("glow")).toBeNull();
+    finishDraft("glow", token);
+    expect(getBooked("glow")).toBe(token);
+    expect(getBooked("other")).toBeNull();
+    const { getBooked: after } = await reload();
+    expect(after("glow")).toBeNull();
   });
 
   it("starts over when what was stored can't be read", async () => {
