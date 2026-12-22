@@ -90,7 +90,9 @@ export function DayGrid({
               key={index}
               className={cn(
                 "absolute right-2 text-xs text-muted-foreground tabular-nums",
-                index === 0 ? "translate-y-0.5" : "-translate-y-1/2"
+                index === 0 ? "translate-y-0.5" : "-translate-y-1/2",
+                // The time now is written over it.
+                nowPx !== null && Math.abs(index * HOUR_PX - nowPx) < 16 && "invisible"
               )}
               style={{ top: index * HOUR_PX }}
             >
@@ -100,7 +102,8 @@ export function DayGrid({
           {nowPx !== null && (
             <span
               className="absolute right-0 rounded-l-md bg-destructive px-1.5 py-0.5 text-[11px] leading-none font-medium text-white tabular-nums dark:text-zinc-950"
-              style={{ top: nowPx, transform: "translateY(-50%)" }}
+              // Kept clear of the headings at the very start of the day.
+              style={{ top: Math.max(nowPx, 9), transform: "translateY(-50%)" }}
             >
               {formatClock(clock.minutes).slice(0, -3)}
             </span>
