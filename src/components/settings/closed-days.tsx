@@ -86,7 +86,7 @@ function ClosureForm({ today, onSaved }: { today: string; onSaved: () => void })
       className="flex flex-col gap-6"
     >
       <FieldGroup>
-        <div className="grid grid-cols-2 items-start gap-4">
+        <div className="grid items-start gap-4 min-[22rem]:grid-cols-2">
           <FormField label="First day" error={errors.startsOn}>
             {(field) => (
               <Input

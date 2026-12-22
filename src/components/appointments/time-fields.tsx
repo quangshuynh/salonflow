@@ -68,7 +68,7 @@ export function TimeFields({
           />
         )}
       </FormField>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-4 min-[22rem]:grid-cols-2">
         <FormField label="Date" error={errors.date}>
           {(control) => (
             <Input

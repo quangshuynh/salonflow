@@ -116,7 +116,7 @@ function TimeOffForm({
             <SwitchRow label="Whole days" checked={field.value} onChange={field.onChange} />
           )}
         />
-        <div className="grid grid-cols-2 items-start gap-4">
+        <div className="grid items-start gap-4 min-[22rem]:grid-cols-2">
           <FormField label={allDay ? "First day" : "From"} error={errors.startsOn}>
             {(field) => (
               <Input

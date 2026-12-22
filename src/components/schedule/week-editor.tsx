@@ -20,7 +20,10 @@ type WeekEditorProps = {
   start: { start: string; end: string };
 };
 
-/** Times for each day of the week. A day can have several, or none. */
+/**
+ * Times for each day of the week. A day can have several, or none. It is used
+ * beside the sidebar and on phones, so it goes by the room it has.
+ */
 export function WeekEditor({
   value,
   onChange,
@@ -45,7 +48,7 @@ export function WeekEditor({
   }
 
   return (
-    <ul className="divide-y rounded-xl border">
+    <ul className="@container divide-y rounded-xl border">
       {WEEK.map((weekday) => {
         const name = weekdayName(weekday);
         const own = rows.filter((row) => row.weekday === weekday);
@@ -54,14 +57,16 @@ export function WeekEditor({
             <div
               role="group"
               aria-labelledby={`${id}-${weekday}`}
-              className="grid gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[6.5rem_auto_1fr]"
+              className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 px-4 py-3 @[38rem]:grid-cols-[5.5rem_1fr_auto]"
             >
-              <span id={`${id}-${weekday}`} className="text-sm font-medium sm:pt-1.5">
+              <span id={`${id}-${weekday}`} className="pt-1.5 text-sm font-medium">
                 {name}
               </span>
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col items-start gap-2 @max-[38rem]:col-span-2 @max-[38rem]:row-start-2">
                 {own.length === 0 && (
-                  <span className="text-sm text-muted-foreground sm:pt-1.5">{emptyLabel}</span>
+                  <span className="text-sm text-muted-foreground @[38rem]:pt-1.5">
+                    {emptyLabel}
+                  </span>
                 )}
                 {own.map(({ index, start: from, end: to }, position) => {
                   const which = own.length > 1 ? ` ${position + 1}` : "";
@@ -69,20 +74,26 @@ export function WeekEditor({
                   const field = {
                     type: "time",
                     required: true,
-                    className: "w-31 shrink-0",
+                    // On smaller phones a time only fits without its icon. Tapping
+                    // it opens the phone's own picker either way.
+                    className:
+                      "min-w-0 flex-1 px-1.5 @max-[22rem]:[&::-webkit-calendar-picker-indicator]:hidden @[22rem]:px-2 @sm:w-31 @sm:flex-none @sm:px-2.5",
                     "aria-invalid": error ? true : undefined,
                     "aria-describedby": error ? `${id}-${index}-error` : undefined,
                   } as const;
                   return (
-                    <div key={position}>
-                      <div className="flex items-center gap-2">
+                    <div key={position} className="w-full">
+                      <div className="flex items-center gap-1.5 @sm:gap-2">
                         <Input
                           {...field}
                           aria-label={`${name} from${which}`}
                           value={from}
                           onChange={(event) => change(index, { start: event.target.value })}
                         />
-                        <span className="text-sm text-muted-foreground" aria-hidden>
+                        <span
+                          className="text-sm text-muted-foreground @max-[19rem]:hidden"
+                          aria-hidden
+                        >
                           to
                         </span>
                         <Input
@@ -112,23 +123,27 @@ export function WeekEditor({
                     </div>
                   );
                 })}
-              </div>
-              <div className="flex flex-wrap items-start gap-1 max-sm:-ml-2.5 sm:justify-end">
                 {weekday === model && others && (
                   <Button
                     type="button"
                     variant="ghost"
+                    className="-ml-2.5"
                     onClick={() => onChange(copyDay(value, weekday))}
                   >
                     Copy to other days
                   </Button>
                 )}
-                <Button type="button" variant="ghost" onClick={() => add(weekday)}>
-                  <Plus data-icon="inline-start" />
-                  {own.length > 0 ? "Add another" : addLabel}
-                  <span className="sr-only"> on {name}</span>
-                </Button>
               </div>
+              <Button
+                type="button"
+                variant="ghost"
+                className="-mr-2.5"
+                onClick={() => add(weekday)}
+              >
+                <Plus data-icon="inline-start" />
+                {own.length > 0 ? "Add another" : addLabel}
+                <span className="sr-only"> on {name}</span>
+              </Button>
             </div>
           </li>
         );
