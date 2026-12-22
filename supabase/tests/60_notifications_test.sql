@@ -221,11 +221,18 @@ select finish_notification(:'mona_mail', 'retry', 'acme', null, 'unreachable');
 select test.eq((select row(status, problem, due_at > now())::text from notifications where id = :'mona_mail'),
   '(queued,unreachable,t)', 'one that couldn''t go out is tried again later');
 select test.eq((select count(*) from claim_notifications(100)), 0::bigint, 'not straight away');
-update notifications set due_at = now(), attempts = 5 where id = :'mona_mail';
+update notifications set due_at = now(), attempts = 30 where id = :'mona_mail';
 select test.eq((select count(*) from claim_notifications(100)), 1::bigint, 'but when it is due again');
 select finish_notification(:'mona_mail', 'retry', 'acme', null, 'unreachable');
-select test.eq((select status::text from notifications where id = :'mona_mail'), 'failed',
-  'and after enough attempts it is given up on');
+select test.eq((select row(status, due_at between now() + interval '59 minutes' and now() + interval '1 hour')::text
+                  from notifications where id = :'mona_mail'), '(queued,t)',
+  'and as often as it takes, once an hour in the end');
+update notifications set due_at = now(), created_at = created_at - interval '3 days'
+ where appointment_id = :'mona';
+select test.eq((select count(*) from claim_notifications(100)), 0::bigint, 'until it is too late');
+select test.eq((select row(status, problem, finished_at is not null)::text
+                  from notifications where id = :'mona_mail'), '(failed,unreachable,t)',
+  'when it has failed, for the reason it kept failing');
 select test.raises_message(format('select finish_notification(%L, ''sent'')', :'rita_mail'),
   'not_claimed', 'a message that is settled stays settled');
 
@@ -238,7 +245,21 @@ select test.eq((select count(*) from claim_notifications(100)), 0::bigint, 'and 
 update notifications set claimed_at = now() - interval '20 minutes' where appointment_id = :'lost';
 select test.eq((select count(*) from claim_notifications(100)), 1::bigint,
   'until whoever took it has clearly gone, and somebody else may');
-update notifications set status = 'sent' where appointment_id = :'lost';
+-- It may have gone out each time, so this can't go on for days.
+update notifications set attempts = 20, claimed_at = now() - interval '20 minutes' where appointment_id = :'lost';
+select test.eq((select count(*) from claim_notifications(100)), 1::bigint,
+  'however often it had been tried before');
+create function pg_temp.lose_it(target uuid) returns bigint language plpgsql as $$
+begin
+  update public.notifications set claimed_at = now() - interval '20 minutes' where appointment_id = target;
+  return (select count(*) from public.claim_notifications(100));
+end
+$$;
+select test.eq(pg_temp.lose_it(:'lost') + pg_temp.lose_it(:'lost'), 2::bigint, 'and again');
+select test.eq(pg_temp.lose_it(:'lost'), 0::bigint, 'but not a fifth time in a row');
+select test.eq((select row(status, problem, finished_at is not null)::text
+                  from notifications where appointment_id = :'lost'), '(failed,abandoned,t)',
+  'because something is wrong with that one');
 reset role;
 
 -- Nothing useful left to say.
@@ -285,6 +306,21 @@ select test.eq((select count(*) from claim_notifications(100)), 0::bigint,
   'a customer whose address has been removed is left alone');
 select test.eq((select row(status, problem)::text from notifications where appointment_id = :'anon_'),
   '(skipped,no_address)', 'and that is why');
+reset role;
+
+-- The first time anything is sent after a year without.
+select test.book_online('other-mail', :'CUT_O', 14, 15, 'Mia', repeat('i', 43)) as mia \gset
+update notifications set status = 'sent' where appointment_id = :'mia' and status = 'queued';
+insert into notifications (business_id, appointment_id, kind, starts_at, created_at, due_at)
+  select :'OTHER', :'mia', 'changed', now() - interval '1 day', now() - interval '9 days', now() - interval '9 days'
+    from generate_series(1, 1200);
+set role service_role;
+select test.eq((select count(*) from claim_notifications(100)), 0::bigint, 'old news isn''t sent');
+select test.eq((select count(*) from notifications where appointment_id = :'mia' and status = 'queued'), 200::bigint,
+  'and is cleared away a thousand at a time, which never takes long');
+select test.eq((select count(*) from claim_notifications(100)), 0::bigint, 'until none is left');
+select test.eq((select count(*) from notifications where appointment_id = :'mia' and status = 'queued'), 0::bigint,
+  'at the next go');
 reset role;
 
 -- ── Reminders ────────────────────────────────────────────────────────────

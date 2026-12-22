@@ -48,6 +48,8 @@ create table notifications (
   starts_at      timestamptz not null,
   due_at         timestamptz not null default now(),
   attempts       smallint not null default 0,
+  -- How often in a row it was taken by somebody who never reported back.
+  abandoned      smallint not null default 0,
   claimed_at     timestamptz,
   finished_at    timestamptz,
   provider       text,
@@ -171,11 +173,13 @@ as $$
 begin
   -- Taken by somebody who never reported back. It may have gone out after
   -- all; a second copy is better than none, and providers that can tell
-  -- repeats apart are given the id to do it by.
+  -- repeats apart are given the id to do it by. Not one copy after another,
+  -- though: whatever stops the report might stop it every time.
   update public.notifications n
-     set status = (case when n.attempts >= 5 then 'failed' else 'queued' end)
+     set status = (case when n.abandoned >= 4 then 'failed' else 'queued' end)
                     ::public.notification_status,
-         finished_at = case when n.attempts >= 5 then now() end,
+         finished_at = case when n.abandoned >= 4 then now() end,
+         abandoned = n.abandoned + 1,
          problem = 'abandoned',
          claimed_at = null
    where n.status = 'sending' and n.claimed_at < now() - interval '10 minutes';
@@ -196,43 +200,54 @@ begin
             where e.appointment_id = a.id)
   on conflict do nothing;
 
-  -- What there is no longer any point in sending. A message can only have
-  -- been overtaken while it was on its way out and then failed; one that has
-  -- waited for days means nothing was sending, and whoever starts sending
-  -- shouldn't open with weeks of old news.
-  update public.notifications n
-     set status = 'skipped', finished_at = now(), problem = pointless.because
-    from public.notifications q
-    join public.appointments a on a.id = q.appointment_id
-    join public.customers c on c.id = a.customer_id
-    cross join lateral (
-      select case
-        when q.starts_at <= now() or q.created_at < now() - interval '2 days' then 'too_late'
-        when exists (
-          select 1 from public.notifications newer
-           where newer.appointment_id = q.appointment_id
-             and newer.created_at > q.created_at) then 'superseded'
-        when coalesce(btrim(c.email), '') = '' then 'no_address'
-      end as because
-    ) pointless
-   where n.id = q.id
-     and q.status = 'queued' and q.due_at <= now()
-     and pointless.because is not null;
-
+  -- Oldest first, and only so many: after a year without anybody sending,
+  -- the queue holds a year of old news.
   return query
-  with due as (
-    select n.id
+  with waiting as (
+    select n.id, n.appointment_id, n.starts_at, n.attempts, n.due_at, n.created_at
       from public.notifications n
      where n.status = 'queued' and n.due_at <= now()
      order by n.due_at, n.created_at
-     limit least(greatest(coalesce(p_limit, 0), 0), 100)
+     limit 1000
        for update skip locked
+  ),
+  judged as (
+    select w.id, w.attempts, w.due_at, w.created_at,
+      -- What there is no longer any point in sending.
+      case
+        -- Only while it was on its way out and then failed.
+        when exists (
+          select 1 from public.notifications newer
+           where newer.appointment_id = w.appointment_id
+             and newer.created_at > w.created_at) then 'superseded'
+        when w.starts_at <= now() or w.created_at < now() - interval '2 days' then 'too_late'
+        when coalesce(btrim(c.email), '') = '' then 'no_address'
+      end as pointless
+      from waiting w
+      join public.appointments a on a.id = w.appointment_id
+      join public.customers c on c.id = a.customer_id
+  ),
+  dropped as (
+    -- Tried until there was no more time, it has failed, and still says why.
+    update public.notifications n
+       set status = (case when j.pointless = 'too_late' and j.attempts > 0
+                          then 'failed' else 'skipped' end)::public.notification_status,
+           problem = case when j.pointless = 'too_late' and j.attempts > 0
+                          then coalesce(n.problem, j.pointless) else j.pointless end,
+           finished_at = now()
+      from judged j
+     where j.id = n.id and j.pointless is not null
   ),
   taken as (
     update public.notifications n
        set status = 'sending', claimed_at = now(), attempts = n.attempts + 1
-      from due
-     where n.id = due.id
+      from (
+        select j.id from judged j
+         where j.pointless is null
+         order by j.due_at, j.created_at
+         limit least(greatest(coalesce(p_limit, 0), 0), 100)
+      ) next
+     where n.id = next.id
     returning n.id, n.appointment_id, n.kind,
       -- 244 random bits, from the same source as every id here.
       replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') as token
@@ -250,7 +265,8 @@ end;
 $$;
 
 -- What became of a message that was taken: 'sent', 'simulated', 'failed', or
--- 'retry' for trouble that may pass, which waits longer each time.
+-- 'retry' for trouble that may pass. That waits longer each time, up to an
+-- hour, for as long as claim_notifications sees any point in it.
 create function finish_notification(
   p_id       uuid,
   p_outcome  text,
@@ -272,17 +288,17 @@ begin
     raise exception 'not_claimed';
   end if;
 
-  if p_outcome = 'retry' and taken.attempts < 5 then
+  if p_outcome = 'retry' then
     update public.notifications n
-       set status = 'queued', claimed_at = null, provider = p_provider, problem = p_problem,
-           due_at = now() + make_interval(mins => (2 ^ taken.attempts)::integer)
+       set status = 'queued', claimed_at = null, abandoned = 0,
+           provider = p_provider, problem = p_problem,
+           due_at = now() + make_interval(mins => least(2 ^ least(taken.attempts, 6), 60)::integer)
      where n.id = p_id;
     return;
   end if;
 
   update public.notifications n
-     set status = (case when p_outcome = 'retry' then 'failed' else p_outcome end)
-                    ::public.notification_status,
+     set status = p_outcome::public.notification_status,
          finished_at = now(), provider = p_provider, provider_ref = p_ref, problem = p_problem
    where n.id = p_id;
 end;

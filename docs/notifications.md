@@ -36,7 +36,9 @@ about notes for the team.
    message to a provider, and reports back with `finish_notification`
    ([`src/features/notifications`](../src/features/notifications)). Two of
    them can run at once without sending anything twice. Trouble that may pass
-   is tried again after 2, 4, 8 and 16 minutes, then given up on.
+   is tried again after 2, 4, 8, 16 and 32 minutes and then every hour, for two
+   days or until the visit. A message that was taken five times by a sender that
+   never reported back has failed.
 3. **The record says what really happened.** `sent` means a provider that
    delivers has taken it. A provider that delivers to nobody leaves
    `simulated`, whatever it answers.
@@ -92,4 +94,5 @@ about cost. What it takes:
 4. **`EMAIL_PROVIDER`** set for the web app as well, so that it knows.
 
 Messages that waited for more than two days are skipped, so switching this on
-doesn't release weeks of old news.
+doesn't release weeks of old news. They are cleared away a thousand at a time,
+so for the first minutes after a long pause less than usual goes out.
