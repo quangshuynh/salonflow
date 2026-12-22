@@ -272,6 +272,13 @@ describe("finding times", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  it("counts a booking's own time as free only for whoever holds its link", async () => {
+    const calls = answering({ get_booking_schedule: schedule() });
+    await ask();
+    await ask({ token: TOKEN });
+    expect(calls.map(({ args }) => args.p_token)).toEqual([undefined, TOKEN]);
+  });
+
   it("does not ask the database about ids that can't exist", async () => {
     const calls = answering({});
     expect(await ask({ serviceId: "srv-1" })).toBeNull();
