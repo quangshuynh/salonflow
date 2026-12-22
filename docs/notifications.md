@@ -9,7 +9,8 @@ what connecting one takes.
 
 Only people who booked online are written to, about that booking: there they
 typed their address for exactly this. Somebody whose details the salon wrote
-down never agreed to it, so appointments made by staff send nothing.
+down never agreed to it, so appointments made by staff send nothing. Which of
+the two it was is set by the database, and a salon can't change it.
 
 | Message | When |
 | --- | --- |

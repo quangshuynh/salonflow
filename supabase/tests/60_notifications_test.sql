@@ -146,6 +146,20 @@ select test.raises($$update notifications set status = 'sent'$$, '42501', 'but c
 select test.raises($$insert into notifications (business_id, appointment_id, kind, starts_at)
   select business_id, appointment_id, 'reminder', now() from notifications limit 1$$, '42501',
   'or have something sent');
+-- Neither by calling its own appointment one that a customer made.
+insert into appointments (id, business_id, customer_id, staff_id, service_id, starts_at, ends_at, source) values
+  ('60000000-0000-4000-8000-0000000000f2', :'SALON', '60000000-0000-4000-8000-0000000000c1',
+   :'ANA', :'CUT', now() + interval '10 days', now() + interval '10 days 1 hour', 'online');
+update appointments set source = 'online', status = 'cancelled'
+ where id = '60000000-0000-4000-8000-0000000000f2';
+select test.eq(
+  (select row(a.source, count(n.id))::text from appointments a
+     left join notifications n on n.appointment_id = a.id
+    where a.id = '60000000-0000-4000-8000-0000000000f2' group by a.id), '(staff,0)',
+  'or claim that somebody booked online who didn''t');
+update appointments set source = 'staff' where id = :'rita';
+select test.eq((select source::text from appointments where id = :'rita'), 'online',
+  'nor the other way round');
 select test.raises($$select * from claim_notifications(5)$$, '42501',
   'a signed-in salon can''t take messages from the queue');
 select test.raises($$select finish_notification(gen_random_uuid(), 'sent')$$, '42501',

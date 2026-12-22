@@ -126,6 +126,15 @@ begin
     new.updated_at := now();
   end if;
 
+  -- ── Where it came from ──
+  -- Customers are written to about what they booked online, so a salon can't
+  -- be the one to say that they did. The public booking functions announce
+  -- themselves, in a setting that API callers can't reach.
+  if auth.uid() is not null
+     and current_setting('salonflow.actor', true) is distinct from 'customer' then
+    new.source := case when tg_op = 'INSERT' then 'staff' else old.source end;
+  end if;
+
   -- ── Status ──
   if tg_op = 'UPDATE' and new.status is distinct from old.status then
     allowed := case old.status::text

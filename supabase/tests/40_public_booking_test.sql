@@ -483,9 +483,9 @@ set role authenticated;
 select test.sign_in(:'OWNER');
 select test.book_online('owner', test.la(15, '10:00'), staff => :'ANA', email => 'walkin@example.com') is not null as ok \gset
 select test.eq(
-  (select e.actor::text from appointment_events e
+  (select row(e.actor, a.source)::text from appointment_events e
      join appointments a on a.id = e.appointment_id
-    where a.starts_at = test.la(15, '10:00')), 'customer',
+    where a.starts_at = test.la(15, '10:00')), '(customer,online)',
   'history: a booking through the page is a customer''s even if an owner is signed in');
 
 reset role;
