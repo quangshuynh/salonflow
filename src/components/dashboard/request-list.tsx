@@ -29,7 +29,7 @@ export function RequestList({ requests }: { requests: AppointmentWithRelations[]
           : `${countOf(requests.length, "request")} to answer`}
       </h2>
       {requests.length > 0 && (
-        <ul className="divide-y divide-amber-600/20 rounded-xl border border-amber-600/40 bg-amber-50 dark:divide-amber-300/15 dark:border-amber-300/25 dark:bg-amber-950/25">
+        <ul className="@container divide-y divide-amber-600/20 rounded-xl border border-amber-600/40 bg-amber-50 dark:divide-amber-300/15 dark:border-amber-300/25 dark:bg-amber-950/25">
           {requests.map((request) => (
             <Request
               key={request.id}
@@ -82,7 +82,7 @@ function Request({
   return (
     <li className="flex flex-col gap-3 px-4 py-2.5" aria-busy={pending}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="grid min-w-0 flex-1 basis-64 gap-x-4 text-sm md:grid-cols-[1fr_1.3fr_1.5fr] md:items-center">
+        <div className="grid min-w-0 flex-1 basis-64 gap-x-4 text-sm @3xl:grid-cols-[1fr_1.3fr_1.5fr] @3xl:items-center">
           <p className="font-medium">
             <button
               type="button"

@@ -102,7 +102,7 @@ export function FilterTabs({
           })}
           aria-current={option.value === value ? "page" : undefined}
           className={cn(
-            "flex h-7 items-center rounded-md px-3 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+            "flex h-7 grow items-center justify-center rounded-md px-3 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
             option.value === value && "bg-background text-foreground shadow-xs dark:bg-input/60"
           )}
         >

@@ -13,24 +13,27 @@ type AppointmentListProps = {
   appointments: AppointmentWithRelations[];
   /** What a row is headed by: whose visit it is, or, on their own page, what for. */
   by?: "customer" | "service";
-  className?: string;
+};
+
+/** What it is headed by, what it is for (once there is room), the price and the status. */
+const COLUMNS = {
+  customer:
+    "grid-cols-[4.25rem_1fr] @xs:grid-cols-[4.25rem_1fr_auto] @md:grid-cols-[4.5rem_1fr_auto_7rem] @3xl:grid-cols-[4.5rem_1fr_1.6fr_4rem_7rem]",
+  service:
+    "grid-cols-1 @xs:grid-cols-[1fr_auto] @md:grid-cols-[1fr_auto_7rem] @3xl:grid-cols-[11rem_1fr_4rem_7rem]",
 };
 
 /**
- * Appointments as rows that open the appointment. Works at any width, so
- * the calendar on a phone, today's schedule and a customer's history all
- * look and behave the same.
+ * Appointments as rows that open the appointment. Rows go by the room they
+ * have rather than the window's width, so the calendar on a phone, today's
+ * schedule beside the team, and a customer's history all look the same.
  */
-export function AppointmentList({
-  appointments,
-  by = "customer",
-  className,
-}: AppointmentListProps) {
+export function AppointmentList({ appointments, by = "customer" }: AppointmentListProps) {
   const timeZone = useTimeZone();
   const { view } = useAppointmentDesk();
 
   return (
-    <ul className={cn("divide-y rounded-xl border", className)}>
+    <ul className="@container divide-y rounded-xl border">
       {appointments.map((appointment) => {
         const { id, startsAt, customer, service, staff, status, price } = appointment;
         const time = formatTime(startsAt, timeZone);
@@ -40,42 +43,34 @@ export function AppointmentList({
               type="button"
               onClick={() => view(appointment)}
               className={cn(
-                "grid w-full items-start gap-x-4 px-4 py-3 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:items-center",
-                by === "customer"
-                  ? "grid-cols-[4.25rem_1fr_auto] sm:grid-cols-[4.5rem_1fr_1.2fr_4rem_7rem]"
-                  : "grid-cols-[1fr_auto] sm:grid-cols-[11rem_1fr_1fr_4rem_7rem]"
+                "grid w-full items-start gap-x-4 px-4 py-3 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset @3xl:items-center",
+                COLUMNS[by]
               )}
             >
               {by === "customer" ? (
                 <>
                   <span className="font-medium tabular-nums">{time}</span>
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{customer.name}</span>
-                    <span className="block text-muted-foreground sm:hidden">
-                      {service.name} with {staff.name}
-                    </span>
-                  </span>
-                  <span className="hidden min-w-0 truncate text-muted-foreground sm:block">
-                    {service.name} with {staff.name}
-                  </span>
+                  <span className="min-w-0 font-medium">{customer.name}</span>
                 </>
               ) : (
-                <>
-                  <span className="min-w-0 tabular-nums">
-                    <span className="font-medium">{formatDate(startsAt, timeZone)}</span>{" "}
-                    <span className="text-muted-foreground">{time}</span>
-                    <span className="block text-muted-foreground sm:hidden">
-                      {service.name} with {staff.name}
-                    </span>
-                  </span>
-                  <span className="hidden truncate sm:block">{service.name}</span>
-                  <span className="hidden truncate text-muted-foreground sm:block">
-                    {staff.name}
-                  </span>
-                </>
+                <span className="min-w-0 tabular-nums">
+                  <span className="font-medium">{formatDate(startsAt, timeZone)}</span>{" "}
+                  <span className="text-muted-foreground">{time}</span>
+                </span>
               )}
-              <span className="hidden text-right tabular-nums sm:block">{formatMoney(price)}</span>
-              <span className="flex justify-end">
+              <span
+                className={cn(
+                  "col-end-[-1] row-start-2 min-w-0 text-muted-foreground @3xl:col-start-[-4] @3xl:col-end-[-3] @3xl:row-start-1",
+                  by === "customer" ? "col-start-2" : "col-start-1"
+                )}
+              >
+                {service.name} with {staff.name}
+              </span>
+              <span className="col-start-[-3] row-start-1 hidden text-right tabular-nums @md:block">
+                {formatMoney(price)}
+              </span>
+              {/* On the smallest phones there is only room for it underneath. */}
+              <span className="col-start-[-2] flex pt-1.5 @xs:row-start-1 @xs:justify-end @xs:pt-0">
                 <StatusBadge status={status} />
               </span>
             </button>

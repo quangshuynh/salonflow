@@ -58,14 +58,14 @@ export default async function CustomersPage({
         <FilterResults className="flex flex-col gap-6">
           {customers.length > 0 ? (
             <>
-              <div className="overflow-hidden rounded-xl border">
+              <div className="@container overflow-hidden rounded-xl border">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead className="pl-4">Name</TableHead>
-                      <TableHead className="hidden md:table-cell">Phone</TableHead>
-                      <TableHead className="hidden lg:table-cell">Last visit</TableHead>
-                      <TableHead className="hidden sm:table-cell">Next visit</TableHead>
+                      <TableHead className="hidden @2xl:table-cell">Phone</TableHead>
+                      <TableHead className="hidden @4xl:table-cell">Last visit</TableHead>
+                      <TableHead className="hidden @lg:table-cell">Next visit</TableHead>
                       <TableHead className="text-right">Visits</TableHead>
                       <TableHead className="pr-4 text-right">Spent</TableHead>
                     </TableRow>
@@ -78,7 +78,7 @@ export default async function CustomersPage({
                         key={customer.id}
                         className="relative cursor-pointer focus-within:bg-muted/50"
                       >
-                        <TableCell className="max-w-0 pl-4 max-sm:w-full sm:w-2/5">
+                        <TableCell className="w-full max-w-0 pl-4 @4xl:w-2/5">
                           <Link
                             href={`/customers/${customer.id}`}
                             className="block truncate font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
@@ -89,13 +89,13 @@ export default async function CustomersPage({
                             {customer.email}
                           </span>
                         </TableCell>
-                        <TableCell className="hidden text-muted-foreground md:table-cell">
+                        <TableCell className="hidden text-muted-foreground @2xl:table-cell">
                           {customer.phone}
                         </TableCell>
-                        <TableCell className="hidden text-muted-foreground lg:table-cell">
+                        <TableCell className="hidden text-muted-foreground @4xl:table-cell">
                           {customer.lastVisit ? formatDate(customer.lastVisit, timeZone) : "None yet"}
                         </TableCell>
-                        <TableCell className="hidden text-muted-foreground sm:table-cell">
+                        <TableCell className="hidden text-muted-foreground @lg:table-cell">
                           {customer.nextVisit
                             ? formatDate(customer.nextVisit, timeZone)
                             : "Not booked"}

@@ -61,7 +61,7 @@ export default async function AppointmentsPage({
           />
           <FilterSearch
             label="Search by customer"
-            placeholder="Customer name, email or phone"
+            placeholder="Name, email or phone"
             className="min-w-56 flex-1 sm:max-w-xs"
           />
           <FilterSelect

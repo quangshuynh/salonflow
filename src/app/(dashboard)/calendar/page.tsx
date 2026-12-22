@@ -59,7 +59,10 @@ export default async function CalendarPage({
               {summarise(days)}
             </p>
           </div>
-          <NewAppointmentButton prefill={{ date: date >= today ? date : today }} />
+          <NewAppointmentButton
+            prefill={{ date: date >= today ? date : today }}
+            className="max-sm:w-full"
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -102,7 +105,7 @@ export default async function CalendarPage({
               anyLabel="Everyone"
               value={staffId}
               options={working.map(({ id, name }) => ({ value: id, label: name }))}
-              className="sm:ml-auto"
+              className="lg:ml-auto"
             />
           )}
         </div>

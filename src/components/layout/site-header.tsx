@@ -50,9 +50,10 @@ export function SiteHeader({ user, demo }: SiteHeaderProps) {
       <SidebarTrigger className="-ml-1" />
       <Separator
         orientation="vertical"
-        className="mr-2 data-[orientation=vertical]:h-4"
+        className="mr-2 data-vertical:h-4 data-vertical:self-center"
       />
-      <span className="truncate text-sm font-medium">
+      {/* The page's own heading says the same, so this gives way first. */}
+      <span className="truncate text-sm font-medium max-[22rem]:hidden">
         {current?.title ?? APP_NAME}
       </span>
       {demo && <DemoNotice changed={demo.changed} />}

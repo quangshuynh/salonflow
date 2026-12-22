@@ -114,13 +114,12 @@ export function OnlineBookingForm({ defaultValues }: { defaultValues: BookingSet
 
           <FormField label="Page address" error={errors.slug}>
             {(field) => (
-              <div className="flex items-center gap-1">
-                <span className="shrink-0 text-sm text-muted-foreground max-sm:max-w-32 max-sm:truncate">
-                  {host}/book/
-                </span>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-sm text-muted-foreground">{host}/book/</span>
                 <Input
                   {...field}
                   {...register("slug")}
+                  className="min-w-40 flex-1"
                   placeholder="your-salon"
                   autoCapitalize="none"
                   autoComplete="off"

@@ -144,8 +144,8 @@ function Services({ services }: { services: ServicePerformance[] }) {
           <TableBody>
             {services.map(({ id, name, bookings, revenue }) => (
               <TableRow key={id}>
-                <TableCell className="max-w-0 pl-4">
-                  <span className="mb-1 block truncate font-medium">{name}</span>
+                <TableCell className="max-w-0 pl-4 whitespace-normal">
+                  <span className="mb-1 block font-medium">{name}</span>
                   <ShareBar share={revenue / most} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{bookings}</TableCell>
@@ -172,7 +172,7 @@ function Staff({ staff }: { staff: StaffPerformance[] }) {
           <TableHeader>
             <TableRow>
               <TableHead className="w-full pl-4">Person</TableHead>
-              <TableHead className="text-right">
+              <TableHead className="text-right whitespace-normal">
                 <span title="Share of their working hours that was booked">Hours booked</span>
               </TableHead>
               <TableHead className="text-right">Visits</TableHead>
@@ -182,8 +182,8 @@ function Staff({ staff }: { staff: StaffPerformance[] }) {
           <TableBody>
             {staff.map(({ member, bookings, revenue, bookedMin, workingMin }) => (
               <TableRow key={member.id}>
-                <TableCell className="max-w-0 pl-4">
-                  <span className="mb-1 block truncate font-medium">{member.name}</span>
+                <TableCell className="max-w-0 pl-4 whitespace-normal">
+                  <span className="mb-1 block font-medium">{member.name}</span>
                   {workingMin > 0 && <ShareBar share={bookedMin / workingMin} />}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">

@@ -1,11 +1,12 @@
 "use client";
 
+import { useId } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
 type CheckListProps = {
   legend: string;
-  hint?: string;
   options: { value: string; label: string; note?: string }[];
   value: string[];
   onChange: (value: string[]) => void;
@@ -14,20 +15,23 @@ type CheckListProps = {
 };
 
 /** Any number of a handful of things, with a quick way to take them all. */
-export function CheckList({ legend, hint, options, value, onChange, emptyLabel }: CheckListProps) {
+export function CheckList({ legend, options, value, onChange, emptyLabel }: CheckListProps) {
+  const id = useId();
   const chosen = new Set(value);
   const all = options.length > 0 && options.every((option) => chosen.has(option.value));
 
   return (
-    <fieldset className="flex min-w-0 flex-col">
-      <legend className="float-left text-sm font-medium">{legend}</legend>
-      <div className="flex items-center justify-between gap-2 pb-2">
-        <p className="text-sm text-muted-foreground">{hint}</p>
+    <div role="group" aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-h-7 items-center justify-between gap-2">
+        <span id={id} className="text-sm font-medium">
+          {legend}
+        </span>
         {options.length > 1 && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
+            className="-mr-2.5"
             onClick={() => onChange(all ? [] : options.map((option) => option.value))}
           >
             {all ? "Clear all" : "Select all"}
@@ -63,6 +67,6 @@ export function CheckList({ legend, hint, options, value, onChange, emptyLabel }
           ))}
         </ul>
       )}
-    </fieldset>
+    </div>
   );
 }

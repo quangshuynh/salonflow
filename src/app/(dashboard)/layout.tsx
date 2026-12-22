@@ -67,7 +67,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
                 settings.onlineBookingEnabled && settings.slug ? bookingPath(settings.slug) : null
               }
             />
-            <SidebarInset>
+            {/* As narrow as its room, so that what is wide scrolls by itself. */}
+            <SidebarInset className="min-w-0">
               <SiteHeader user={user} demo={demo && { changed: demo.changes !== null }} />
               {deleteAfter && <ClosingNotice lastDay={formatDate(deleteAfter, settings.timeZone)} />}
               {/* SidebarInset is already the <main> landmark; this is its target. */}

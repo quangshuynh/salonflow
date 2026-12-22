@@ -33,6 +33,9 @@ export function TakingsChart({ bars }: { bars: ChartBar[] }) {
       <ChartContainer
         config={CONFIG}
         className="aspect-auto h-64 w-full"
+        // Drawn once before it is measured; any wider and a small phone's page
+        // would jump sideways for that moment.
+        initialDimension={{ width: 240, height: 256 }}
         role="group"
         aria-label={`Takings by ${weekly ? "week" : "day"}. The same numbers are in the table below.`}
       >

@@ -36,11 +36,11 @@ export function WeekTable({
       role="region"
       aria-label="Week by staff member"
       tabIndex={0}
-      className="overflow-x-auto rounded-xl border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="@container overflow-x-auto rounded-xl border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <table className="w-full min-w-5xl table-fixed border-collapse text-sm">
+      <table className="w-full min-w-[60rem] table-fixed border-collapse text-sm">
         <colgroup>
-          <col className="w-32" />
+          <col className="w-28 @7xl:w-36" />
           {days.map(({ date }) => (
             <col key={date} />
           ))}
@@ -123,15 +123,14 @@ function WeekItem({ item: { appointment, startsMin } }: { item: PlacedAppointmen
       aria-label={`${time} ${customer.name}, ${service.name}, ${APPOINTMENT_STATUS_LABELS[status]}`}
       title={`${customer.name}, ${service.name}`}
       className={cn(
-        "flex h-6 w-full items-center gap-1 rounded-md border px-1.5 text-left text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring",
+        // The name gets a line of its own until a day is wide enough for both.
+        "grid w-full grid-cols-[1fr_auto] items-center gap-x-1 rounded-md border px-1.5 py-0.5 text-left text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring @7xl:grid-cols-[auto_1fr_auto]",
         CALENDAR_TONES[status]
       )}
     >
-      <span className="min-w-0 flex-1 truncate">
-        <span className="tabular-nums">{time}</span>{" "}
-        <span className="font-semibold">{customer.name}</span>
-      </span>
-      <Icon className="size-3 shrink-0" />
+      <span className="tabular-nums">{time}</span>{" "}
+      <span className="truncate font-semibold @max-7xl:col-span-2">{customer.name}</span>
+      <Icon className="col-start-2 row-start-1 size-3 @7xl:col-start-3" />
     </button>
   );
 }
