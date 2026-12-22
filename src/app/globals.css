@@ -177,4 +177,9 @@
   html {
     @apply font-sans;
   }
+  /* Steps of a booking differ in length. Without this the page shifts sideways
+     each time the scrollbar comes or goes. */
+  html:has([data-brand]) {
+    scrollbar-gutter: stable;
+  }
 }

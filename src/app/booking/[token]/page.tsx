@@ -49,7 +49,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
         token={token}
         booking={booking}
         summary={bookingSummary(booking, { now, news })}
-        justBooked={news === "booked"}
+        news={news}
       />
     </BookingFrame>
   );

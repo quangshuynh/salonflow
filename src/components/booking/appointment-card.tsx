@@ -18,15 +18,22 @@ export type CardLine = {
 export function AppointmentCard({
   salonName,
   lines,
+  filling = false,
+  cancelled = false,
   children,
   className,
 }: {
   salonName: string;
   lines: CardLine[];
+  /** Still being filled in, so each new value writes itself on. */
+  filling?: boolean;
+  /** Crossed out, as you would the card itself. */
+  cancelled?: boolean;
   /** Under the lines: how long it takes and what it costs. */
   children?: React.ReactNode;
   className?: string;
 }) {
+  const Value = cancelled ? "s" : "span";
   return (
     <section
       aria-label="Your appointment"
@@ -49,13 +56,18 @@ export function AppointmentCard({
                   <span className="sr-only">Not chosen yet</span>&nbsp;
                 </span>
               ) : (
-                <span
-                  // A new value is a new element, so it writes itself in.
+                <Value
+                  // A new value is a new element, so its entrance plays again.
                   key={value}
-                  className="min-w-0 text-base font-medium text-pretty motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:slide-in-from-left-1"
+                  className={cn(
+                    "min-w-0 text-base font-medium text-pretty",
+                    filling &&
+                      "motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:slide-in-from-left-1",
+                    cancelled && "text-muted-foreground decoration-foreground/60"
+                  )}
                 >
                   {value}
-                </span>
+                </Value>
               )}
               {value !== null && change && (
                 <button

@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarPlus } from "lucide-react";
-import Link from "next/link";
 
 import { AppointmentCard, CardTotals } from "@/components/booking/appointment-card";
 import { mapHref, telHref } from "@/components/booking/contact-links";
@@ -11,13 +10,13 @@ import { textLink } from "@/components/booking/text-link";
 import { ZoneNote } from "@/components/booking/zone-note";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CopyLink } from "@/components/shared/copy-link";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink, buttonVariants } from "@/components/ui/button";
 import { cancelBooking } from "@/features/booking/actions";
 import { clearDraft } from "@/features/booking/draft";
 import { settle, UNANSWERED } from "@/features/booking/errors";
 import { bookingPath, managePath } from "@/features/booking/paths";
 import { selectionQuery } from "@/features/booking/selection";
-import type { BookingSummary } from "@/features/booking/summary";
+import type { BookingNews, BookingSummary } from "@/features/booking/summary";
 import type { Booking } from "@/features/booking/types";
 import { formatDay, formatDuration, formatMoney, formatTime } from "@/lib/format";
 import { MINUTE_MS, toZoned } from "@/lib/time";
@@ -28,26 +27,29 @@ export function ManageBooking({
   token,
   booking,
   summary,
-  justBooked,
+  news,
 }: {
   token: string;
   booking: Booking;
   summary: BookingSummary;
-  justBooked: boolean;
+  news: BookingNews;
 }) {
   const router = useRouter();
   const [cancelling, setCancelling] = useState(false);
+  const [updating, startUpdate] = useTransition();
   const { salon, service, staff, startsAt, endsAt, price } = booking;
   const { title, text, terms, upcoming, canMove, canCancel, canRebook } = summary;
+  const cancelled = booking.status === "cancelled";
 
   // It's booked, so nothing of it needs keeping on a device that may be shared.
   useEffect(() => {
-    if (justBooked) clearDraft(salon.slug);
-  }, [justBooked, salon.slug]);
+    if (news === "booked") clearDraft(salon.slug);
+  }, [news, salon.slug]);
 
-  // What it says has changed, whatever caused that; read it out from the top.
+  // Straight from the form that did it, or changed since: either way the news
+  // is at the top, so carry on from there.
   const heading = useRef<HTMLHeadingElement>(null);
-  const said = useRef(title);
+  const said = useRef(news ? null : title);
   useEffect(() => {
     if (said.current === title) return;
     said.current = title;
@@ -57,15 +59,18 @@ export function ManageBooking({
   async function cancel() {
     const result = await settle(cancelBooking(token), UNANSWERED.change);
     if (!result.ok && result.reason === "failed") return { error: result.message };
-    // Cancelled, or no longer possible: either way the page can say so.
-    router.replace(managePath(token), { scroll: false });
-    router.refresh();
+    // Cancelled, or no longer possible: either way the page can say so. Only a
+    // refresh: with a replace beside it, a production build does neither.
+    startUpdate(() => router.refresh());
     return result.ok ? {} : { error: result.message };
   }
 
   const starts = toZoned(Date.parse(startsAt), salon.timeZone);
   return (
-    <div className="mx-auto max-w-md">
+    <div
+      aria-busy={updating}
+      className={cn("mx-auto max-w-lg transition-opacity", updating && "opacity-60")}
+    >
       <p className="mb-6 border-b pb-4 text-lg font-semibold">
         {salon.acceptingBookings ? (
           <a href={bookingPath(salon.slug)} className={textLink}>
@@ -86,6 +91,7 @@ export function ManageBooking({
 
       <AppointmentCard
         salonName={salon.name}
+        cancelled={cancelled}
         className="mt-6"
         lines={[
           { label: "For", value: service.name },
@@ -94,12 +100,14 @@ export function ManageBooking({
           { label: "At", value: formatTime(startsAt, salon.timeZone) },
         ]}
       >
-        <CardTotals
-          duration={formatDuration((Date.parse(endsAt) - Date.parse(startsAt)) / MINUTE_MS)}
-          price={formatMoney(price)}
-        />
+        {!cancelled && (
+          <CardTotals
+            duration={formatDuration((Date.parse(endsAt) - Date.parse(startsAt)) / MINUTE_MS)}
+            price={formatMoney(price)}
+          />
+        )}
         {(salon.address || salon.phone || salon.email) && (
-          <div className="mt-4 flex flex-col items-start gap-1.5 border-t pt-4 text-sm">
+          <div className="flex flex-col items-start gap-1.5 text-sm not-first:mt-4 not-first:border-t not-first:pt-4">
             {salon.address && (
               <a
                 href={mapHref(salon.address)}
@@ -134,24 +142,23 @@ export function ManageBooking({
 
       <div className="mt-6 flex flex-wrap gap-3">
         {upcoming && booking.status === "confirmed" && (
-          <Button
-            size="touch"
-            nativeButton={false}
-            render={<a href={`${managePath(token)}/calendar`} download />}
+          <a
+            href={`${managePath(token)}/calendar`}
+            download
+            className={buttonVariants({ size: "touch" })}
           >
             <CalendarPlus data-icon="inline-start" />
             Add to calendar
-          </Button>
+          </a>
         )}
         {canMove && (
-          <Button
+          <ButtonLink
+            href={`${managePath(token)}/reschedule`}
             size="touch"
             variant="outline"
-            nativeButton={false}
-            render={<Link href={`${managePath(token)}/reschedule`} />}
           >
             Change time
-          </Button>
+          </ButtonLink>
         )}
         {canCancel && (
           <Button size="touch" variant="outline" onClick={() => setCancelling(true)}>
@@ -159,13 +166,12 @@ export function ManageBooking({
           </Button>
         )}
         {canRebook && (
-          <Button
-            size="touch"
-            nativeButton={false}
-            render={<a href={`${bookingPath(salon.slug)}?${rebookQuery(service.id)}`} />}
+          <a
+            href={`${bookingPath(salon.slug)}?${rebookQuery(service.id)}`}
+            className={buttonVariants({ size: "touch" })}
           >
             Book another time
-          </Button>
+          </a>
         )}
       </div>
       {terms && <p className="mt-4 text-sm text-pretty text-muted-foreground">{terms}</p>}
@@ -192,6 +198,7 @@ export function ManageBooking({
         description={`${service.name} on ${formatDay(starts.date, "long")} at ${formatTime(startsAt, salon.timeZone)}. Somebody else can take the time as soon as you cancel.`}
         confirmLabel="Cancel appointment"
         dismissLabel="Keep it"
+        size="touch"
         onConfirm={cancel}
       />
     </div>

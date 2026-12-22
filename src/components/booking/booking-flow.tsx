@@ -35,7 +35,7 @@ import {
 } from "@/features/booking/selection";
 import type { BookableService, SalonPage } from "@/features/booking/types";
 import { formatDay, formatDuration, formatMoney, formatTime, formatWait } from "@/lib/format";
-import { todayIn, toZoned } from "@/lib/time";
+import { todayIn, toZoned, type LocalDate } from "@/lib/time";
 import { bookingContactSchema } from "@/lib/validations/booking";
 
 const TITLES: Record<BookingStep, string> = {
@@ -61,6 +61,8 @@ export function BookingFlow({
   const selection = readSelection(useSearchParams(), salon, now);
   const { service, staff, performers, startsAt } = selection;
   const [problem, setProblem] = useState<Problem | null>(null);
+  /** The day of a time that went to somebody else, to look for another on. */
+  const [lostDay, setLostDay] = useState<LocalDate>();
   const [pending, startTransition] = useTransition();
 
   // Kept in this browser tab, so the server never knows it.
@@ -127,7 +129,10 @@ export function BookingFlow({
         return;
       }
       // Back shouldn't lead to a review of a time that's gone.
-      if (result.reason === "slot_unavailable") stay("time", { startsAt: null });
+      if (result.reason === "slot_unavailable") {
+        setLostDay(toZoned(Date.parse(startsAt), salon.timeZone).date);
+        stay("time", { startsAt: null });
+      }
       // The menu, or the salon's mind, has changed since this page loaded.
       if (
         result.reason === "price_changed" ||
@@ -276,6 +281,7 @@ export function BookingFlow({
             today={todayIn(salon.timeZone, now)}
             maxAdvanceDays={salon.maxAdvanceDays}
             value={startsAt}
+            startOn={lostDay}
             // Trying out times isn't a step, so Back doesn't replay them.
             onChange={(next) => stay("time", { startsAt: next })}
             emptyText={staff ? `Nothing free with ${staff.name}` : "Nothing free"}
@@ -352,7 +358,7 @@ export function BookingFlow({
       </div>
 
       <aside className="max-lg:hidden">
-        <AppointmentCard salonName={salon.name} lines={lines} className="sticky top-12">
+        <AppointmentCard salonName={salon.name} lines={lines} filling className="sticky top-12">
           {totals}
         </AppointmentCard>
       </aside>

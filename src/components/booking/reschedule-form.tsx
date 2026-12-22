@@ -141,10 +141,8 @@ export function RescheduleForm({
                 summary={
                   chosen && (
                     <>
-                      <p className="truncate font-medium">{day(chosen)}</p>
-                      <p className="truncate text-muted-foreground">
-                        {formatTime(chosen, timeZone)}
-                      </p>
+                      <p className="font-medium">{formatDay(date(chosen))}</p>
+                      <p className="text-muted-foreground">{formatTime(chosen, timeZone)}</p>
                     </>
                   )
                 }
@@ -165,6 +163,7 @@ export function RescheduleForm({
       <aside className="max-lg:hidden">
         <AppointmentCard
           salonName={salon.name}
+          filling
           className="sticky top-12"
           lines={[
             { label: "For", value: service.name },
