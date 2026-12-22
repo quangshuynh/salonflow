@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { Check } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type Tier = {
@@ -95,15 +94,14 @@ export function PricingSection() {
                   </li>
                 ))}
               </ul>
-              <Button
+              <ButtonLink
+                href="/dashboard"
                 className="mt-8"
                 variant={tier.highlighted ? "default" : "outline"}
-                nativeButton={false}
-                render={<Link href="/dashboard" />}
                 aria-label={`Explore the demo — ${tier.name} plan`}
               >
                 Explore the demo
-              </Button>
+              </ButtonLink>
             </div>
           ))}
         </div>

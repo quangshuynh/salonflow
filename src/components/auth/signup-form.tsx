@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { MailCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
 
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -64,14 +64,13 @@ export function SignupForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="mt-4">
-          <Button
+          <ButtonLink
+            href="/login"
             variant="outline"
             className="w-full"
-            nativeButton={false}
-            render={<Link href="/login" />}
           >
             Go to sign in
-          </Button>
+          </ButtonLink>
         </CardContent>
       </Card>
     );

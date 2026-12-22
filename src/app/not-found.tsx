@@ -1,6 +1,5 @@
-import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
@@ -14,16 +13,15 @@ export default function NotFound() {
         moved.
       </p>
       <div className="mt-2 flex gap-3">
-        <Button nativeButton={false} render={<Link href="/dashboard" />}>
+        <ButtonLink href="/dashboard">
           Open dashboard
-        </Button>
-        <Button
+        </ButtonLink>
+        <ButtonLink
+          href="/"
           variant="outline"
-          nativeButton={false}
-          render={<Link href="/" />}
         >
           Go home
-        </Button>
+        </ButtonLink>
       </div>
     </div>
   );

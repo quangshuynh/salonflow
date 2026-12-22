@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, UserCog } from "lucide-react";
-import Link from "next/link";
 
 import { NewAppointmentButton } from "@/components/appointments/appointment-desk";
 import { AppointmentList } from "@/components/appointments/appointment-list";
@@ -16,7 +15,7 @@ import {
   FilterTabs,
 } from "@/components/shared/filters";
 import { KeepFresh } from "@/components/shared/keep-fresh";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { ButtonLink, buttonVariants } from "@/components/ui/button";
 import { APPOINTMENT_PARAM, CALENDAR_VIEWS } from "@/features/appointments/calendar";
 import { getCalendar, type Calendar } from "@/features/appointments/queries";
 import { getStaff } from "@/features/staff/queries";
@@ -115,9 +114,9 @@ export default async function CalendarPage({
               title="Nobody to book yet"
               description="Add the people who take appointments, and the calendar gets a column for each of them."
             >
-              <Button className="mt-2" nativeButton={false} render={<Link href="/staff" />}>
+              <ButtonLink href="/staff" className="mt-2">
                 Add staff
-              </Button>
+              </ButtonLink>
             </EmptyState>
           ) : view === "week" ? (
             <Week days={days} today={today} params={kept} />

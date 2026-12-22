@@ -3,7 +3,7 @@ import Link from "next/link";
 import { MobileNav } from "@/components/marketing/mobile-nav";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { APP_NAME, MARKETING_NAV } from "@/lib/constants";
 
 export function SiteNavbar() {
@@ -29,14 +29,13 @@ export function SiteNavbar() {
         </nav>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
-          <Button
+          <ButtonLink
+            href="/dashboard"
             size="sm"
             className="hidden sm:inline-flex"
-            nativeButton={false}
-            render={<Link href="/dashboard" />}
           >
             Open dashboard
-          </Button>
+          </ButtonLink>
           <MobileNav />
         </div>
       </div>

@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { FeaturesSection } from "@/components/marketing/features-section";
 import { PricingSection } from "@/components/marketing/pricing-section";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 
 /**
  * Headline numbers describe what the interface does, not usage claims we
@@ -30,24 +29,22 @@ export default function HomePage() {
           front desk moving so your team can stay behind the chair.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap">
-          <Button
+          <ButtonLink
+            href="/dashboard"
             size="lg"
             className="w-full sm:w-auto"
-            nativeButton={false}
-            render={<Link href="/dashboard" />}
           >
             Explore the demo
             <ArrowRight data-icon="inline-end" />
-          </Button>
-          <Button
+          </ButtonLink>
+          <ButtonLink
+            href="/#features"
             size="lg"
             variant="outline"
             className="w-full sm:w-auto"
-            nativeButton={false}
-            render={<Link href="/#features" />}
           >
             See features
-          </Button>
+          </ButtonLink>
         </div>
         <p className="mt-4 text-xs text-muted-foreground">
           The demo runs on sample data — no account needed.
@@ -78,15 +75,14 @@ export default function HomePage() {
           Walk through a full salon day — schedule, customers, staff, and
           reports — with sample data already loaded.
         </p>
-        <Button
+        <ButtonLink
+          href="/dashboard"
           size="lg"
           className="mt-8 w-full sm:w-auto"
-          nativeButton={false}
-          render={<Link href="/dashboard" />}
         >
           Explore the demo
           <ArrowRight data-icon="inline-end" />
-        </Button>
+        </ButtonLink>
       </section>
     </>
   );

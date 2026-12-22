@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { CalendarPlus, History, SearchX } from "lucide-react";
 
 import { NewAppointmentButton } from "@/components/appointments/appointment-desk";
@@ -14,7 +13,7 @@ import {
   Pagination,
 } from "@/components/shared/filters";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { APPOINTMENT_STATUSES, APPOINTMENT_STATUS_LABELS } from "@/features/appointments/constants";
 import { searchAppointments } from "@/features/appointments/queries";
 import { getStaff } from "@/features/staff/queries";
@@ -98,18 +97,13 @@ export default async function AppointmentsPage({
               title="No appointments match"
               description="Try fewer filters, or look under the other tab."
             >
-              <Button
+              <ButtonLink
+                href={search.when === "past" ? "/appointments?when=past" : "/appointments"}
                 variant="outline"
                 className="mt-2"
-                nativeButton={false}
-                render={
-                  <Link
-                    href={search.when === "past" ? "/appointments?when=past" : "/appointments"}
-                  />
-                }
               >
                 Clear filters
-              </Button>
+              </ButtonLink>
             </EmptyState>
           ) : search.when === "upcoming" ? (
             <EmptyState

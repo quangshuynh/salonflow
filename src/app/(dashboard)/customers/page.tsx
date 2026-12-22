@@ -11,7 +11,7 @@ import {
   Pagination,
 } from "@/components/shared/filters";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -119,14 +119,13 @@ export default async function CustomersPage({
               title="No customers match"
               description="Try part of a name, an email address or a phone number."
             >
-              <Button
+              <ButtonLink
+                href="/customers"
                 variant="outline"
                 className="mt-2"
-                nativeButton={false}
-                render={<Link href="/customers" />}
               >
                 Show everyone
-              </Button>
+              </ButtonLink>
             </EmptyState>
           ) : (
             <EmptyState
