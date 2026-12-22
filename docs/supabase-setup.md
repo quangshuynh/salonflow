@@ -52,18 +52,38 @@ that don't exist until then, while the previous version keeps working
 afterwards.
 
 1. Take a backup, and try the migrations on a copy first.
-2. `0003` refuses to run while an appointment refers to another business's
+2. **Check that old appointments are at the right time**, before the new
+   migrations. The previous version read a time that somebody typed on the
+   clock of its server. Most servers run on UTC, and there 10:00 in New York was
+   saved as 10:00 UTC, which is 5 in the morning. Look up a visit whose time the
+   salon knows:
+
+   ```sql
+   select starts_at at time zone 'America/New_York' from appointments where id = '…';
+   ```
+
+   If it is wrong, put that salon's appointments right now. Once `0005` is in,
+   its rule against double bookings gets in the way.
+
+   ```sql
+   update appointments
+      set starts_at = (starts_at at time zone 'UTC') at time zone 'America/New_York',
+          ends_at   = (ends_at   at time zone 'UTC') at time zone 'America/New_York'
+    where business_id = '…';
+   ```
+
+3. `0003` refuses to run while an appointment refers to another business's
    customer, staff or service. It prints the query that lists them.
-3. `0005` rewrites every appointment once and holds a lock on the table while
+4. `0005` rewrites every appointment once and holds a lock on the table while
    it does. Pick a quiet hour if there are many.
-4. Look at what `0005` reports: open appointments that already overlap are
+5. Look at what `0005` reports: open appointments that already overlap are
    kept and marked, not moved.
 
 What changes for salons that exist already:
 
 - **Their time zone is unknown** and counts as UTC until the owner picks one
-  in Settings. Appointments keep their instant, so until then the calendar
-  shows them at UTC times. Set it for them if you know it:
+  in Settings. Until then the calendar shows appointments at UTC times. Set it
+  for them if you know it:
   `update businesses set timezone = 'America/New_York' where id = '…';`
 - **Hours** are set to 8 AM to 7 PM every day, which is what the booking form
   used to say, and everyone is put down for every service.
@@ -82,7 +102,8 @@ In the dashboard, under **Authentication**:
 | URL configuration: Site URL | Where the app is, such as `https://app.example.com` |
 | URL configuration: Redirect URLs | The same with `/auth/confirm**` behind it |
 | Email provider: Confirm email | On |
-| Email provider: Secure password change | On. A computer that was left signed in is then not enough to change the password |
+| Email provider: Secure password change | On. The app changes a password only for whoever has just opened the link in an email. This setting is for those who go around the app: they need to have signed in within the last day |
+| Email provider: Require the current password, if the project offers it | On. It closes that day, and the links in emails work without it |
 | Email provider: Minimum password length | 8, as the forms say |
 | SMTP | Your own. The built-in service sends a handful of messages an hour and is meant for trying things out |
 

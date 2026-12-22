@@ -64,7 +64,8 @@ Settings → Your records gives an owner three files, made when they ask:
   missing.
 - Dates and times are the salon's own, with the time zone named.
 - Customers type their own names and notes on a public page, so a cell that a
-  spreadsheet would run as a formula gets an apostrophe in front.
+  spreadsheet would run as a formula gets an apostrophe in front. So does a
+  phone number that a spreadsheet would add up or strip of its first zero.
 - Two things are left out: the history of who changed what on an appointment,
   and the queue of email.
 
@@ -74,8 +75,8 @@ Settings → Your records gives an owner three files, made when they ask:
    at once and can't be turned back on meanwhile. Everything else works as
    before, and every page says that the salon is closing.
 2. For **30 days** they can change their mind with one click.
-3. After that, `delete_closed_accounts()` deletes the salon, everything in it
-   and the sign-ins of its people.
+3. After that, `delete_closed_accounts()` deletes the salon, everything in it,
+   the sign-ins of its people and what the sign-in service logged about them.
 
 **Step 3 never happens by itself.** Somebody has to run it, or schedule it,
 with the secret key and outside the web app:

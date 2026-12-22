@@ -39,6 +39,10 @@ in the [README](../README.md) and the [audit](audit.md).
       Settings is only kept if somebody runs it by hand.
 - [ ] **Run the project's own security and performance advisors** and look at
       each finding.
+- [ ] **The same clock rules in the database and the app**
+      ([why](scheduling.md#time)). Between Node.js 24.18 and PostgreSQL 17.11
+      they differ for Alberta, Morocco and Western Sahara. *Done when no
+      `comparing clocks` shows up in the log for the zones your salons are in.*
 
 ### Sign-in
 
@@ -60,9 +64,10 @@ in the [README](../README.md) and the [audit](audit.md).
 
 - [ ] **Rate limits by visitor** on `/book/*`, `/booking/*`, `/login`,
       `/signup` and `/forgot-password`, at the host or a proxy. The database
-      has two brakes of its own (five upcoming bookings for one address, 60 an
-      hour for one salon). A script can still fill 60 an hour, with made-up
-      addresses.
+      has brakes of its own (five upcoming bookings for one address, 60 an hour
+      for one salon, five moves a day for one booking). A script can still make
+      60 an hour with made-up addresses. While it does, real customers are told
+      to contact the salon, even if the script cancels every one of them.
 - [ ] **The same for the database's own API.** The publishable key is not a
       secret, and `create_booking` can be called with it without going through
       the app. Limits at the app's edge don't see that. *Done when a script
@@ -107,8 +112,10 @@ in the [README](../README.md) and the [audit](audit.md).
       has yet booked with VoiceOver, TalkBack or NVDA.
 - [ ] **With one friendly salon for a few weeks**, next to whatever it uses
       now. *Done when the owner stops using the other one without being asked.*
-- [ ] **Under load.** Nothing has been measured beyond three salons with 1,700
-      appointments between them.
+- [ ] **Under load.** On a development machine, with 125,000 appointments at
+      one salon, the database worked out a month of free times in less than 10
+      milliseconds and took a booking in 15 or less. Nothing has been measured
+      with the app in front of it, many people at once, or a hosted project.
 
 ## 2. Before taking money
 
