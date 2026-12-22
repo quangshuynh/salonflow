@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -67,20 +68,20 @@ export function SiteHeader({ user, demo }: SiteHeaderProps) {
             >
               {avatar}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>
-                <span className="block">{user.name}</span>
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {user.email}
-                </span>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => startTransition(() => signOut())}
-              >
-                <LogOut />
-                Sign out
-              </DropdownMenuItem>
+            <DropdownMenuContent align="end" className="w-auto max-w-72 min-w-48">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="wrap-anywhere">
+                  <span className="block">{user.name}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {user.email}
+                  </span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => startTransition(() => signOut())}>
+                  <LogOut />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
