@@ -184,4 +184,11 @@
   html:has([data-brand]) {
     scrollbar-gutter: stable;
   }
+  /* On a phone, the way forward covers the bottom of the page. Whatever gets
+     focus scrolls to where it can be seen. */
+  @media (width < 48rem) {
+    html:has([data-slot="step-actions"]) {
+      scroll-padding-bottom: 7rem;
+    }
+  }
 }

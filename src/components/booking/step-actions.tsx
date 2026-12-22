@@ -13,7 +13,7 @@ export function StepActions({
   children: React.ReactNode;
 }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 mt-2 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:py-0">
+    <div data-slot="step-actions" className="sticky bottom-0 z-10 -mx-4 mt-2 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:py-0">
       <div className="flex items-center justify-between gap-4">
         {summary && <div className="min-w-0 text-sm md:hidden">{summary}</div>}
         <div

@@ -61,6 +61,7 @@ export function TimePicker({
 }: TimePickerProps) {
   const id = useId();
   const grid = useRef<HTMLDivElement>(null);
+  const dates = useRef<HTMLParagraphElement>(null);
   const pages = pickerPages(today, maxAdvanceDays);
   const chosenOn = value ? toZoned(Date.parse(value), timeZone).date : (startOn ?? null);
   const [shown, setShown] = useState<LocalDate>(chosenOn ?? today);
@@ -107,7 +108,7 @@ export function TimePicker({
     <div className="flex flex-col gap-8">
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <p className="font-medium" aria-live="polite">
+          <p ref={dates} tabIndex={-1} className="font-medium outline-none" aria-live="polite">
             {formatDays(from, addDays(from, PICKER_DAYS - 1))}
           </p>
           <div className="flex gap-1">
@@ -145,7 +146,16 @@ export function TimePicker({
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
               Check your connection and try again. Your choices are still here.
             </p>
-            <Button type="button" variant="outline" className="h-11 px-5" onClick={reload}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 px-5"
+              onClick={() => {
+                // This button goes; carry on from the dates it is about.
+                dates.current?.focus();
+                reload();
+              }}
+            >
               <RotateCw data-icon="inline-start" />
               Try again
             </Button>
@@ -207,6 +217,7 @@ export function TimePicker({
               className="mt-4 h-11 px-5"
               onClick={() => {
                 const next = availability.nextOpening!;
+                dates.current?.focus();
                 setShown(next);
                 setPicked(next);
               }}

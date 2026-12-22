@@ -57,6 +57,19 @@ test("nobody is promised changes that will be refused", async ({ page }) => {
   await expect(page.getByText("You can move or cancel it online until 24 hours before.")).toBeVisible();
 });
 
+test("asking for free times again keeps the keyboard's place", async ({ page }) => {
+  await page.route("**/availability?**", (route) => route.abort("internetdisconnected"), {
+    times: 1,
+  });
+  await page.goto("/book/glow-and-co");
+  await page.getByRole("link", { name: /Gel Manicure/ }).click();
+  await page.getByRole("button", { name: /Anyone available/ }).click();
+  const dates = page.getByText("June 15 – July 12, 2026");
+  await page.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.locator("fieldset label").first()).toBeVisible();
+  await expect(dates).toBeFocused();
+});
+
 test("a page left open for days still knows what today is", async ({ page }) => {
   await toTimes(page);
   await expect(page.getByRole("radio", { name: /Wednesday, June 17, today/ })).toBeAttached();

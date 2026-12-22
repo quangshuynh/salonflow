@@ -74,6 +74,50 @@ test("an appointment can be booked, moved and cancelled without a mouse", async 
   await expect(heading).toBeFocused();
 });
 
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 664 } });
+
+  test("nothing that has focus hides behind the bar at the bottom", async ({ page }) => {
+    /** Presses a key until something is reached, and looks at everything on the way. */
+    const reach = async (target: Locator, key = "Tab") => {
+      for (let presses = 0; presses < 60; presses += 1) {
+        await page.keyboard.press(key);
+        const hidden = await page.evaluate(() => {
+          const focused = document.activeElement!;
+          // A radio button is drawn by its label.
+          const { top, bottom } = (focused.closest("label") ?? focused).getBoundingClientRect();
+          const bar = [...document.querySelectorAll("main .sticky")].find(
+            (element) => element.getClientRects().length > 0 && !element.contains(focused)
+          );
+          const floor = bar?.getBoundingClientRect().top ?? innerHeight;
+          return top < 0 || bottom > floor
+            ? `${focused.getAttribute("aria-label") ?? focused.textContent}: ${top} to ${bottom}, of ${floor}`
+            : null;
+        });
+        expect(hidden).toBeNull();
+        if (await target.evaluate((element) => element === document.activeElement)) return;
+      }
+      throw new Error(`Never reached ${target}`);
+    };
+
+    await page.goto("/book/glow-and-co");
+    await reach(page.getByRole("link", { name: /Gel Manicure/ }));
+    await page.keyboard.press("Enter");
+    await reach(page.getByRole("button", { name: /Anyone available/ }));
+    await page.keyboard.press("Enter");
+    await reach(page.getByRole("radio", { name: /, today/ }));
+    await page.keyboard.press("ArrowRight");
+    const times = page.getByRole("group", { name: "Thursday, June 18" }).getByRole("radio");
+    await reach(times.first());
+    await reach(times.last(), "ArrowRight");
+    await reach(page.getByRole("button", { name: "Continue" }));
+    await page.keyboard.press("Enter");
+    await reach(page.getByLabel("Name"));
+    await reach(page.getByLabel(/Note for the salon/));
+    await reach(page.getByRole("button", { name: "Review booking" }));
+  });
+});
+
 test("a form opens with its first field ready to type in", async ({ page }) => {
   await page.goto("/appointments");
   await page.getByRole("button", { name: "New appointment" }).click();
