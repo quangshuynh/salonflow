@@ -11,6 +11,12 @@ async function signIn(page: Page, { email, password }: { email: string; password
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
+async function signOut(page: Page) {
+  await page.getByRole("button", { name: /account/i }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+}
+
 test.describe("a new salon", () => {
   test.use({ timezoneId: "America/Halifax" });
 
@@ -170,6 +176,23 @@ test("signing in leads back to the page somebody was on", async ({ page, town })
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/customers\?q=percy$/);
   await expect(page.getByRole("link", { name: "Percy O'Neill" }).filter({ visible: true })).toBeVisible();
+});
+
+test("trouble with the sign-in service signs nobody out", async ({ page, town }) => {
+  await town.signIn(page, "lumen");
+  await town.trouble(page, [{ path: "/auth/v1/user", fail: true }]);
+  await page.goto("/calendar");
+  const problem = page.getByRole("main").getByRole("alert");
+  await expect(problem).toContainText("Couldn't load this page");
+
+  // Signing out has to work all the same: somebody else may sit down here.
+  await town.trouble(page, []);
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await town.trouble(page, [{ path: "/auth/v1/logout", fail: true }]);
+  await signOut(page);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login/);
 });
 
 test.describe("sent before the page is ready", () => {

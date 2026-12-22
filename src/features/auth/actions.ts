@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { explain, isExpired } from "@/features/auth/messages";
 import { afterSignIn, HOME } from "@/features/auth/paths";
-import { createClient } from "@/lib/db/server";
+import { createClient, forgetSession } from "@/lib/db/server";
 import { logFailure } from "@/lib/log";
 import {
   forgotPasswordSchema,
@@ -165,8 +165,13 @@ export async function setNewPassword({
   };
 }
 
+/** On this device only: everybody at the salon shares the account. */
 export async function signOut(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) {
+    logFailure("auth", "sign out", error);
+    await forgetSession();
+  }
   redirect("/login");
 }

@@ -8,6 +8,7 @@ import { SalonClockProvider } from "@/components/shared/salon-clock";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ToastProvider } from "@/components/ui/toast";
 import { getBookingOptions } from "@/features/appointments/options";
+import { getSignedIn } from "@/features/auth/session";
 import { bookingPath } from "@/features/booking/paths";
 import { getDemo } from "@/features/demo/store";
 import { getBusinessSettings, getClock } from "@/features/settings/queries";
@@ -18,9 +19,7 @@ import { formatDate } from "@/lib/format";
 /** Who is signed in; sends anyone who isn't ready to use the app elsewhere. */
 async function getUser(): Promise<HeaderUser> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSignedIn(supabase);
   if (!user) redirect("/login");
 
   const { data: profile, error } = await supabase

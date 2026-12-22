@@ -3,8 +3,12 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 type Cookie = { name: string; value: string; options: object };
 let user: { id: string } | null;
+let problem: { name: string; status?: number; code?: string } | null;
 
-/** Whoever is asked renews the session, which is what an expired one gets. */
+/**
+ * Whoever is asked renews the session, which is what an expired one gets.
+ * When that is refused it is thrown away instead, whatever the reason.
+ */
 vi.mock("@supabase/ssr", () => ({
   createServerClient: (
     _url: string,
@@ -13,10 +17,11 @@ vi.mock("@supabase/ssr", () => ({
   ) => ({
     auth: {
       getUser: async () => {
-        cookies.setAll([{ name: "session", value: "renewed", options: { path: "/" } }], {
+        const [value, options] = problem ? ["", { path: "/", maxAge: 0 }] : ["renewed", { path: "/" }];
+        cookies.setAll([{ name: "session", value, options }], {
           "Cache-Control": "private, no-store",
         });
-        return { data: { user } };
+        return problem ? { data: { user: null }, error: problem } : { data: { user }, error: null };
       },
     },
   }),
@@ -28,6 +33,8 @@ const visit = (path: string, init?: { method: string }) =>
 
 beforeEach(() => {
   user = null;
+  problem = null;
+  vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", "");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
@@ -38,6 +45,31 @@ it("sends somebody who isn't signed in to sign in, and says where they were goin
   const to = new URL(answer.headers.get("location")!);
   expect(to.pathname).toBe("/login");
   expect([...to.searchParams]).toEqual([["next", "/customers?q=lee"]]);
+});
+
+it("sends somebody whose session has ended to sign in", async () => {
+  for (const [status, code] of [[400, "refresh_token_not_found"], [401, "bad_jwt"], [403, "user_not_found"]] as const) {
+    problem = { name: "AuthApiError", status, code };
+    const answer = await visit("/calendar");
+    expect(new URL(answer.headers.get("location")!).pathname, code).toBe("/login");
+  }
+});
+
+it("doesn't sign anybody out because the sign-in service is having trouble", async () => {
+  // They keep what they were doing, and the session they were doing it with.
+  for (const [name, status] of [
+    ["AuthRetryableFetchError", 503],
+    ["AuthRetryableFetchError", 0],
+    ["AuthApiError", 429],
+    ["AuthUnknownError", undefined],
+  ] as const) {
+    problem = { name, status };
+    for (const [path, method] of [["/calendar", "GET"], ["/settings", "POST"], ["/login", "GET"]] as const) {
+      const answer = await visit(path, { method });
+      expect(answer.headers.get("location"), `${status} ${path}`).toBeNull();
+      expect(answer.cookies.getAll(), `${status} ${path}`).toEqual([]);
+    }
+  }
 });
 
 it("doesn't send a form that was being saved back to itself", async () => {

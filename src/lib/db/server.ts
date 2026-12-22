@@ -32,6 +32,17 @@ export async function createClient() {
   });
 }
 
+/** The pieces a session is kept in, and what is kept while asking for one. */
+const SESSION = /^sb-.+-auth-token(\.\d+|-code-verifier)?$/;
+
+/** Signs this browser out without asking anybody. */
+export async function forgetSession(): Promise<void> {
+  const cookieStore = await cookies();
+  for (const { name } of cookieStore.getAll()) {
+    if (SESSION.test(name)) cookieStore.delete(name);
+  }
+}
+
 /** A client that signs this browser neither in nor out, whatever it is asked. */
 export function createDetachedClient() {
   const { url, key } = requireSupabaseEnv();

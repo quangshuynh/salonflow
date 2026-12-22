@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 import { HOME, isForStrangers, needsSignIn } from "@/features/auth/paths";
+import { getSignedIn } from "@/features/auth/session";
 import { getSupabaseEnv } from "@/lib/db/env";
+import { logFailure } from "@/lib/log";
 
 /**
  * Refreshes the Supabase auth session on every request and enforces
@@ -42,9 +44,15 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user: Awaited<ReturnType<typeof getSignedIn>>;
+  try {
+    user = await getSignedIn(supabase);
+  } catch (error) {
+    // The page asks again, and says so if it gets no answer either. Until
+    // then the browser keeps its session, whatever the client made of it.
+    logFailure("auth", "check session", error);
+    return NextResponse.next();
+  }
 
   /** Takes a renewed session along: the old one can't be renewed twice. */
   const goTo = (path: string) => {

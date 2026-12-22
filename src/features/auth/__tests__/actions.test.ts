@@ -12,9 +12,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ origin: "https://salonflow.example" }),
 }));
-vi.mock("@/lib/db/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/db/server", () => ({ createClient: vi.fn(), forgetSession: vi.fn() }));
 
-const { createClient } = await import("@/lib/db/server");
+const { createClient, forgetSession } = await import("@/lib/db/server");
 const auth = await import("@/features/auth/actions");
 
 const refused = (code: string, message = `${code}: internal words`) => ({
@@ -196,5 +196,21 @@ describe("choosing a new password", () => {
     const { service } = connect({ verifyOtp: accepted, updateUser: accepted });
     expect((await auth.setNewPassword({ password: "short", token: "t" })).error).toMatch(/8/);
     expect(service.verifyOtp).not.toHaveBeenCalled();
+  });
+});
+
+describe("signing out", () => {
+  it("leaves the salon's other devices signed in, because they share the account", async () => {
+    const { service } = connect({ signOut: { error: null } });
+    expect(await outcome(auth.signOut())).toEqual({ to: "/login" });
+    expect(service.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(forgetSession).not.toHaveBeenCalled();
+  });
+
+  it("forgets this one even when the service can't be reached", async () => {
+    // The next person at the desk mustn't find it still signed in.
+    connect({ signOut: refused("unexpected_failure") });
+    expect(await outcome(auth.signOut())).toEqual({ to: "/login" });
+    expect(forgetSession).toHaveBeenCalledOnce();
   });
 });
