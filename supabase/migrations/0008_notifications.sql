@@ -169,6 +169,8 @@ returns table (
 language plpgsql
 security definer
 set search_path = ''
+-- Compiling this takes ten times as long as running it.
+set jit = off
 as $$
 begin
   -- Taken by somebody who never reported back. It may have gone out after

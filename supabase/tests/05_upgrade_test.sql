@@ -13,11 +13,14 @@
 \set NEXT   '90000000-0000-4000-8000-0000000000f3'
 \set GONE   '90000000-0000-4000-8000-0000000000f4'
 \set DONE   '90000000-0000-4000-8000-0000000000f5'
+\set LONG   '90000000-0000-4000-8000-0000000000f6'
+\set EARLY  '90000000-0000-4000-8000-0000000000f7'
+\set LATE   '90000000-0000-4000-8000-0000000000f8'
 
 set role authenticated;
 select test.sign_in(:'OWNER');
 
-select test.eq((select count(*) from appointments), 5::bigint,
+select test.eq((select count(*) from appointments), 9::bigint,
   'upgrade: every existing appointment survives');
 select test.eq(
   (select starts_at from appointments where id = :'OPEN1'),
@@ -56,8 +59,8 @@ select test.ok((select bool_and(is_active) from services),
 
 select test.eq(
   (select array_agg(id::text order by id) from appointments where overlap_allowed),
-  array[:'OPEN1', :'OPEN2'],
-  'upgrade: exactly the two overlapping open appointments are marked');
+  array[:'OPEN1', :'OPEN2', :'LONG', :'EARLY', :'LATE'],
+  'upgrade: exactly the open appointments that overlap another are marked');
 
 -- ── Prices ───────────────────────────────────────────────────────────────
 

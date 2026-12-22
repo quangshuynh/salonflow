@@ -175,6 +175,9 @@ as $$
   select s.id
     from public.staff s
     join public.staff_services o on o.staff_id = s.id and o.service_id = target_service_id
+   cross join lateral (
+     select (starts at time zone salon.timezone)::date as today
+   ) d
    where s.business_id = salon.id
      and s.is_active
      and s.online_booking
@@ -184,8 +187,8 @@ as $$
        from public.appointments a
       where a.staff_id = s.id
         and a.status in ('pending', 'confirmed', 'completed')
-        and (a.starts_at at time zone salon.timezone)::date
-            = (starts at time zone salon.timezone)::date
+        and a.starts_at >= private.local_instant(d.today, 0, salon.timezone)
+        and a.starts_at < private.local_instant(d.today + 1, 0, salon.timezone)
    ), s.created_at, s.id
 $$;
 

@@ -41,22 +41,28 @@ update appointments a
   from services s
  where s.id = a.service_id;
 
+-- One pass over each person's diary in order, instead of comparing every
+-- appointment with every other: the table can't be used while this runs.
 do $$
 declare
   marked bigint;
 begin
+  with diary as (
+    select id,
+           lower(busy) as starts,
+           upper(busy) as ends,
+           max(upper(busy)) over (person rows between unbounded preceding and 1 preceding)
+             as taken_until,
+           lead(lower(busy)) over person as next_starts
+      from appointments
+     where status in ('pending', 'confirmed')
+    window person as (partition by business_id, staff_id order by lower(busy), id)
+  )
   update appointments a
      set overlap_allowed = true
-   where a.status in ('pending', 'confirmed')
-     and exists (
-       select 1
-         from appointments other
-        where other.business_id = a.business_id
-          and other.staff_id = a.staff_id
-          and other.id <> a.id
-          and other.status in ('pending', 'confirmed')
-          and other.busy && a.busy
-     );
+    from diary d
+   where d.id = a.id
+     and (d.taken_until > d.starts or d.next_starts < d.ends);
   get diagnostics marked = row_count;
 
   if marked > 0 then
@@ -255,3 +261,13 @@ group by c.id;
 
 -- Matching an online booking to an existing customer.
 create index customers_email_idx on customers (business_id, lower(email));
+
+-- What each booking looks up: who has the least on that day, when they are
+-- busy, and how many online bookings the salon had in the last hour. The
+-- first one takes over from the index on staff_id alone.
+create index appointments_staff_day_idx on appointments (staff_id, starts_at);
+drop index appointments_staff_idx;
+create index appointments_open_busy_idx on appointments using gist (staff_id, busy)
+  where status in ('pending', 'confirmed');
+create index appointments_online_created_idx on appointments (business_id, created_at)
+  where source = 'online';

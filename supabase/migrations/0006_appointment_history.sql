@@ -30,6 +30,9 @@ create table appointment_events (
 
 create index appointment_events_appointment_idx
   on appointment_events (appointment_id, id);
+-- For letting go of somebody whose login is deleted.
+create index appointment_events_actor_idx
+  on appointment_events (actor_id) where actor_id is not null;
 
 alter table appointment_events enable row level security;
 
