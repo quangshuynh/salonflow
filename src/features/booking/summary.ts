@@ -27,10 +27,13 @@ type Words = Pick<BookingSummary, "title" | "text">;
 const EARLIER =
   "An earlier try went through after all, for the appointment below. What you picked after that wasn't booked.";
 
-function waiting(salon: string, news: BookingNews): Words {
+function waiting(salon: string, news: BookingNews, emailed: boolean): Words {
   const what =
     news === "moved" ? "the new time" : news === "earlier" ? "this one" : "your appointment";
-  const text = `${salon} still has to confirm ${what}. It's held for you until they answer.`;
+  const answer = emailed
+    ? "It's held for you until they answer, and you'll hear by email."
+    : "It's held for you until they answer. Open this page again to see if they have.";
+  const text = `${salon} still has to confirm ${what}. ${answer}`;
   if (news === "earlier") return { title: "Your request was already sent", text: `${EARLIER} ${text}` };
   return { title: news ? "Request sent" : "Waiting for the salon", text };
 }
@@ -125,7 +128,7 @@ export function bookingSummary(
   }
 
   const words =
-    status === "pending" ? waiting(salon.name, news) : expected(salon.name, news);
+    status === "pending" ? waiting(salon.name, news, emailed) : expected(salon.name, news);
 
   const canMove = canChange && salon.acceptingBookings;
   const deadline = Date.parse(changeDeadline);

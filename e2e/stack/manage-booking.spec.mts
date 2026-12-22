@@ -20,6 +20,38 @@ test("cancelling shows that it's cancelled, there and then", async ({ page, town
   await expect(page.getByRole("heading", { name: /Who would you like to see/ })).toBeVisible();
 });
 
+test("a cancellation whose answer got lost shows as what it is", async ({ page, town }) => {
+  const booking = await town.book("harbor", { service: "Haircut" });
+  await page.goto(booking.page);
+  await page.getByRole("button", { name: "Cancel appointment" }).click();
+  await loseAnswer(page);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cancel appointment" }).click();
+
+  // The page finds out by itself, instead of asking them to try again.
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("This appointment is cancelled");
+  await expect(dialog).toHaveCount(0);
+  await expect(heading).toBeFocused();
+});
+
+test("a cancellation that never got there can be sent again", async ({ page, town }) => {
+  const booking = await town.book("harbor", { service: "Haircut" });
+  await page.goto(booking.page);
+  await page.getByRole("button", { name: "Cancel appointment" }).click();
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Cancel appointment" });
+  await page.route("**/*", (route) => route.abort("internetdisconnected"));
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("can't tell whether that went through");
+  // Still offline, and still the page they were on.
+  await expect(page.getByRole("heading", { level: 1, includeHidden: true })).toHaveText("You're booked");
+
+  await page.unroute("**/*");
+  await confirm.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This appointment is cancelled");
+});
+
 test("moving goes back to the appointment, at its new time", async ({ page, town }) => {
   const booking = await town.book("harbor", { service: "Haircut" });
   await page.goto(booking.page);

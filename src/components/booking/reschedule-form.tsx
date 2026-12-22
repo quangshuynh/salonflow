@@ -11,6 +11,7 @@ import { StepActions } from "@/components/booking/step-actions";
 import { TimePicker } from "@/components/booking/time-picker";
 import { FormError } from "@/components/shared/form-error";
 import { FormField } from "@/components/shared/form-field";
+import { KeepFresh } from "@/components/shared/keep-fresh";
 import { SelectField } from "@/components/shared/select-field";
 import { Button } from "@/components/ui/button";
 import { rescheduleBooking } from "@/features/booking/actions";
@@ -80,6 +81,7 @@ export function RescheduleForm({
 
   return (
     <div className="grid gap-x-10 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-16">
+      <KeepFresh />
       <div className="max-w-xl min-w-0">
         <Link
           href={managePath(token)}

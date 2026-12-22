@@ -146,25 +146,41 @@ test("a booking that can't be read says so, and can be read again", async ({ pag
   await expect(problemOn(page)).toHaveCount(0);
 });
 
-test("a salon that approves bookings says yes, and the customer sees it", async ({
+test("a salon's answer turns up on the page of whoever is waiting for it", async ({
   page,
   town,
   browser,
 }) => {
-  const booking = await town.book("northside", { service: "Beard Trim", name: "Eli Marsh" });
-  await page.goto(booking.page);
+  const asked = await town.book("northside", { service: "Beard Trim", name: "Eli Marsh" });
+  const other = await town.book("northside", { service: "Beard Trim", name: "Otis Bell" });
   const heading = page.getByRole("heading", { level: 1 });
+  await page.clock.install();
+  await page.goto(asked.page);
   await expect(heading).toHaveText("Waiting for the salon");
+  // Nothing is emailed here, so it says how else to find out.
+  await expect(page.getByText(/Open this page again/)).toBeVisible();
 
   const office = await browser.newContext();
   const desk = await office.newPage();
   await town.signIn(desk, "northside");
   await desk.getByRole("button", { name: "Confirm Eli Marsh" }).first().click();
   await expect(desk.getByText("Confirmed Eli Marsh")).toBeVisible();
-  await office.close();
 
-  await page.reload();
+  // A minute later, without a reload, and without taking anybody's place.
+  await page.getByRole("link", { name: "Change time" }).focus();
+  await page.clock.fastForward("01:20");
   await expect(heading).toHaveText("You're booked");
+  await expect(page.getByRole("link", { name: "Change time" })).toBeFocused();
+  await expect(page.locator("[aria-live=polite]").filter({ has: heading })).toBeVisible();
+
+  await page.goto(other.page);
+  await expect(heading).toHaveText("Waiting for the salon");
+  await desk.getByRole("button", { name: "Decline Otis Bell" }).first().click();
+  await desk.getByRole("dialog").getByRole("button", { name: "Decline" }).click();
+  await expect(desk.getByText("Declined Otis Bell")).toBeVisible();
+  await office.close();
+  await page.clock.fastForward("01:20");
+  await expect(heading).toHaveText("Your request was declined");
 });
 
 test.describe("without JavaScript", () => {

@@ -61,6 +61,14 @@ describe("what someone reads about their booking", () => {
     }
   });
 
+  it("tells somebody who is waiting how they'll hear", () => {
+    const waiting = (emailed: boolean) =>
+      bookingSummary(PENDING, { now: NOW, news: "booked", emailed }).text;
+    expect(waiting(true)).toMatch(/by email/);
+    expect(waiting(false)).toMatch(/open this page again/i);
+    expect(waiting(false)).not.toMatch(/email/);
+  });
+
   it("doesn't pass an earlier booking off as what was just asked for", () => {
     for (const booking of [CONFIRMED, PENDING]) {
       const { title, text, canMove } = bookingSummary(booking, { now: NOW, news: "earlier" });

@@ -10,6 +10,7 @@ import { textLink } from "@/components/booking/text-link";
 import { ZoneNote } from "@/components/booking/zone-note";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CopyLink } from "@/components/shared/copy-link";
+import { KeepFresh, useSafeRefresh } from "@/components/shared/keep-fresh";
 import { Button, ButtonLink, buttonVariants } from "@/components/ui/button";
 import { cancelBooking } from "@/features/booking/actions";
 import { finishDraft } from "@/features/booking/draft";
@@ -35,6 +36,7 @@ export function ManageBooking({
   news: BookingNews;
 }) {
   const router = useRouter();
+  const refreshIfUp = useSafeRefresh();
   const [cancelling, setCancelling] = useState(false);
   const [updating, startUpdate] = useTransition();
   const { salon, service, staff, startsAt, endsAt, price } = booking;
@@ -48,19 +50,27 @@ export function ManageBooking({
     if (news === "moved") router.refresh();
   }, [news, router, salon.slug, token]);
 
-  // Straight from the form that did it, or changed since: either way the news
-  // is at the top, so carry on from there.
+  // Whoever did something finds what came of it at the top, and carries on
+  // from there. What changes by itself is only announced, so that it doesn't
+  // take them away from what they are doing.
   const heading = useRef<HTMLHeadingElement>(null);
   const said = useRef(news ? null : title);
+  const theirDoing = useRef(news !== null);
   useEffect(() => {
     if (said.current === title) return;
     said.current = title;
-    heading.current?.focus();
+    if (theirDoing.current) heading.current?.focus();
+    theirDoing.current = false;
   }, [title]);
 
   async function cancel() {
+    theirDoing.current = true;
     const result = await settle(cancelBooking(token), UNANSWERED.change);
-    if (!result.ok && result.reason === "failed") return { error: result.message };
+    if (!result.ok && result.reason === "failed") {
+      // It may have gone through all the same. If so, the page can tell.
+      void refreshIfUp();
+      return { error: result.message };
+    }
     // Cancelled, or no longer possible: either way the page can say so. Only a
     // refresh: with a replace beside it, a production build does neither.
     startUpdate(() => router.refresh());
@@ -73,6 +83,7 @@ export function ManageBooking({
       aria-busy={updating}
       className={cn("mx-auto max-w-lg transition-opacity", updating && "opacity-60")}
     >
+      {upcoming && <KeepFresh />}
       <p className="mb-6 border-b pb-4 text-lg font-semibold">
         {salon.acceptingBookings ? (
           <a href={bookingPath(salon.slug)} className={textLink}>
@@ -82,14 +93,16 @@ export function ManageBooking({
           salon.name
         )}
       </p>
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className="text-3xl font-semibold tracking-tight text-balance outline-none"
-      >
-        {title}
-      </h1>
-      <p className="mt-2 text-pretty text-muted-foreground">{text}</p>
+      <div aria-live="polite">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="text-3xl font-semibold tracking-tight text-balance outline-none"
+        >
+          {title}
+        </h1>
+        <p className="mt-2 text-pretty text-muted-foreground">{text}</p>
+      </div>
 
       <AppointmentCard
         salonName={salon.name}
@@ -191,8 +204,9 @@ export function ManageBooking({
       )}
 
       <ConfirmDialog
-        open={cancelling}
+        open={cancelling && canCancel}
         onOpenChange={setCancelling}
+        focusAfter={heading}
         title="Cancel this appointment?"
         description={`${service.name} on ${formatDay(starts.date, "long")} at ${formatTime(startsAt, salon.timeZone)}. Somebody else can take the time as soon as you cancel.`}
         confirmLabel="Cancel appointment"

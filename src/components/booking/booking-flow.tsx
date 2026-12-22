@@ -19,6 +19,7 @@ import { quietButton, textLink } from "@/components/booking/text-link";
 import { TimePicker } from "@/components/booking/time-picker";
 import { ZoneNote } from "@/components/booking/zone-note";
 import { FormError } from "@/components/shared/form-error";
+import { KeepFresh } from "@/components/shared/keep-fresh";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { createBooking } from "@/features/booking/actions";
 import {
@@ -41,7 +42,7 @@ import {
 } from "@/features/booking/selection";
 import type { BookableService, SalonPage } from "@/features/booking/types";
 import { formatDay, formatDuration, formatMoney, formatTime, formatWait } from "@/lib/format";
-import { todayIn, toZoned, type LocalDate } from "@/lib/time";
+import { MINUTE_MS, todayIn, toZoned, type LocalDate } from "@/lib/time";
 import { bookingContactSchema } from "@/lib/validations/booking";
 
 const TITLES: Record<BookingStep, string> = {
@@ -51,6 +52,9 @@ const TITLES: Record<BookingStep, string> = {
   details: "Your details",
   review: "Check your appointment",
 };
+
+/** For a page that is left open, where today and the menu don't stand still. */
+const LOOK_AGAIN_MS = 15 * MINUTE_MS;
 
 type Problem = Extract<BookingResult, { ok: false }>;
 
@@ -239,6 +243,7 @@ export function BookingFlow({
 
   return (
     <div className="grid gap-x-10 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-16">
+      <KeepFresh everyMs={LOOK_AGAIN_MS} />
       <div className="max-w-xl min-w-0">
         <SalonHeader salon={salon} opening={opening} compact={position > 0} />
 
