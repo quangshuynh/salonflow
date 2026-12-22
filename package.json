@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "test:db": "node scripts/run-db-tests.mjs",
     "test:integration": "vitest run --config vitest.integration.config.mts",
+    "test:stack": "vitest run --config vitest.stack.config.mts",
     "demo": "node scripts/demo.mjs",
     "stack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs start",
     "stack:dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs dev",
