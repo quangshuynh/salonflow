@@ -266,9 +266,12 @@ type StatusAction = {
 };
 
 /** What can be done next, most likely first. */
-function nextSteps(status: AppointmentStatus, dayHasCome: boolean): StatusAction[] {
+function nextSteps(
+  status: AppointmentStatus,
+  { dayHasCome, hasBegun }: { dayHasCome: boolean; hasBegun: boolean }
+): StatusAction[] {
   const outcomes: StatusAction[] = [
-    { status: "completed", label: "Mark completed", variant: "default" },
+    { status: "completed", label: "Mark completed", variant: hasBegun ? "default" : "outline" },
     { status: "no-show", label: "Mark as no-show", variant: "outline" },
   ];
   switch (status) {
@@ -304,8 +307,11 @@ function Actions({
 
   const { status, customer } = appointment;
   const open = isOpenStatus(status);
-  const dayHasCome =
-    toZoned(Date.parse(appointment.startsAt), timeZone).date <= todayIn(timeZone, now);
+  const start = Date.parse(appointment.startsAt);
+  const when = {
+    dayHasCome: toZoned(start, timeZone).date <= todayIn(timeZone, now),
+    hasBegun: start <= now,
+  };
   const ending = status === "pending" ? "Decline" : "Cancel appointment";
 
   function apply(next: AppointmentStatus) {
@@ -321,7 +327,7 @@ function Actions({
     <div className="flex flex-col gap-3 border-t p-4" aria-busy={pending}>
       <FormError error={error} />
       <div className="flex flex-wrap gap-2">
-        {nextSteps(status, dayHasCome).map((step) => (
+        {nextSteps(status, when).map((step) => (
           <Button
             key={step.status}
             variant={step.variant}
