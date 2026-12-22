@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 
 import {
@@ -31,7 +32,7 @@ import { bookingTokenSchema } from "@/lib/validations/booking";
  */
 
 /** Null for a salon that doesn't exist or doesn't take bookings online. */
-export async function getSalonPage(slug: string): Promise<SalonPage | null> {
+export const getSalonPage = cache(async (slug: string): Promise<SalonPage | null> => {
   const wanted = slug.toLowerCase();
   if (!getSupabaseEnv()) {
     const demo = await getDemo();
@@ -42,10 +43,10 @@ export async function getSalonPage(slug: string): Promise<SalonPage | null> {
   const { data, error } = await supabase.rpc("get_booking_page", { p_slug: wanted });
   if (error) throw error;
   return data ? mapSalonPage(data as SalonPageRow) : null;
-}
+});
 
 /** The booking behind a link, or null if it doesn't open anything. */
-export async function getBooking(token: string): Promise<Booking | null> {
+export const getBooking = cache(async (token: string): Promise<Booking | null> => {
   if (!bookingTokenSchema.safeParse(token).success) return null;
   if (!getSupabaseEnv()) {
     const demo = await getDemo();
@@ -56,6 +57,13 @@ export async function getBooking(token: string): Promise<Booking | null> {
   const { data, error } = await supabase.rpc("get_booking", { p_token: token });
   if (error) throw error;
   return data ? mapBooking(data as BookingRow) : null;
+});
+
+/** The appointment on the salon's side of the demo; null when this is real. */
+export async function getDemoAppointmentId(token: string): Promise<string | null> {
+  if (getSupabaseEnv()) return null;
+  const demo = await getDemo();
+  return demoAppointmentId(demo, token, demo.now) ?? null;
 }
 
 export type AvailabilityRequest = {

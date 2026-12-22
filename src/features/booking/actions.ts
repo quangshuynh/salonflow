@@ -3,7 +3,9 @@
 import {
   BOOKING_REFUSALS,
   isBookingRefusal,
+  UNANSWERED,
   type BookingRefusal,
+  type BookingResult,
 } from "@/features/booking/errors";
 import { bookInDemo, cancelInDemo, rescheduleInDemo } from "@/features/demo/booking";
 import { DEMO_FULL, getDemo, recordDemoChange, type Demo } from "@/features/demo/store";
@@ -18,10 +20,6 @@ import {
   type RescheduleRequest,
 } from "@/lib/validations/booking";
 
-export type BookingResult =
-  | { ok: true }
-  | { ok: false; reason: BookingRefusal | "failed"; message: string };
-
 /**
  * Anyone on the internet can call these. They hold no authority of their own:
  * the database decides what may be booked and which link opens what, and all
@@ -35,10 +33,6 @@ function refuse(reason: BookingRefusal): BookingResult {
 function failed(message: string): BookingResult {
   return { ok: false, reason: "failed", message };
 }
-
-/** Safe to say because a repeat with the same token never books twice. */
-const TRY_AGAIN =
-  "We couldn't reach the salon's calendar. Nothing you entered is lost, and trying again won't book you twice.";
 
 export async function createBooking(request: BookingRequest): Promise<BookingResult> {
   const parsed = bookingRequestSchema.safeParse(request);
@@ -112,7 +106,7 @@ async function callDatabase(
   } catch (error) {
     logFailure("booking", name, error);
   }
-  return failed(TRY_AGAIN);
+  return failed(name === "create_booking" ? UNANSWERED.book : UNANSWERED.change);
 }
 
 async function inDemo(

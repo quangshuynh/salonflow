@@ -21,6 +21,31 @@ export const BOOKING_REFUSALS = {
 
 export type BookingRefusal = keyof typeof BOOKING_REFUSALS;
 
+export type BookingResult =
+  | { ok: true }
+  | { ok: false; reason: BookingRefusal | "failed"; message: string };
+
+/**
+ * For when no answer came back, so nobody knows whether it went through.
+ * Every one of these can safely be repeated.
+ */
+export const UNANSWERED = {
+  book: "We couldn't reach the salon's calendar. Nothing you entered is lost, and trying again won't book you twice.",
+  change: "We couldn't reach the salon's calendar. Check your connection and try again.",
+} as const;
+
+/** Waits for a booking action, turning a request that never arrived into an answer. */
+export async function settle(
+  action: Promise<BookingResult>,
+  unanswered: string
+): Promise<BookingResult> {
+  try {
+    return await action;
+  } catch {
+    return { ok: false, reason: "failed", message: unanswered };
+  }
+}
+
 export function isBookingRefusal(value: string): value is BookingRefusal {
   return Object.hasOwn(BOOKING_REFUSALS, value);
 }

@@ -1,20 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-
 import { Button } from "@/components/ui/button";
 import type { FieldControl } from "@/components/shared/form-field";
+import { useDeviceTimeZone } from "@/hooks/use-device-time-zone";
 import { cn } from "@/lib/utils";
-import { isValidTimeZone } from "@/lib/time";
-
-const never = () => () => {};
-const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** The zone this device is set to, or null while that isn't known yet. */
-export function useDeviceTimeZone(): string | null {
-  const zone = useSyncExternalStore(never, deviceZone, () => null);
-  return zone && isValidTimeZone(zone) ? zone : null;
-}
 
 /** "America/Indiana/Knox" reads as "Indiana, Knox" under America. */
 const placeName = (zone: string) =>

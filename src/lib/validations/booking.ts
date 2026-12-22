@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isLocalDate } from "@/lib/time";
+
 /**
  * What a customer types when they book. The database checks the same limits
  * again (migration 0007); keep these at least as strict, so a form that
@@ -57,3 +59,9 @@ export const rescheduleRequestSchema = z.object({
 export type RescheduleRequest = z.infer<typeof rescheduleRequestSchema>;
 
 export const bookingTokenSchema = token;
+
+/** Asking which times are free. Arrives as a web address, so all of it is text. */
+export const availabilityQuerySchema = z.object({
+  staff: id.optional(),
+  from: z.string().refine(isLocalDate),
+});
