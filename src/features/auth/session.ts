@@ -15,3 +15,23 @@ export async function getSignedIn({ auth }: Auth): Promise<User | null> {
   if (status >= 400 && status < 500 && status !== 429) return null;
   throw error;
 }
+
+/** How a session begins with a link to choose a new password. */
+const BY_LINK = new Set(["otp", "recovery", "magiclink"]);
+const TIME_TO_CHOOSE_S = 15 * 60;
+
+/**
+ * Whoever has just opened a link to choose a new password in this browser.
+ * Being signed in isn't enough to choose one without the old: so is anybody
+ * who sits down at the salon's computer.
+ */
+export async function getChoosingPassword({ auth }: Auth): Promise<{ email?: string } | null> {
+  const { data } = await auth.getClaims();
+  const openedLink = data?.claims.amr?.some(
+    (entry) =>
+      typeof entry === "object" &&
+      BY_LINK.has(entry.method) &&
+      Date.now() / 1000 - entry.timestamp < TIME_TO_CHOOSE_S
+  );
+  return data && openedLink ? { email: data.claims.email } : null;
+}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { NewPasswordForm } from "@/components/auth/new-password-form";
+import { getChoosingPassword } from "@/features/auth/session";
 import { getSupabaseEnv } from "@/lib/db/env";
 import { createClient } from "@/lib/db/server";
 import { first, type SearchParams } from "@/lib/search-params";
@@ -12,14 +13,12 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-async function signedInAs(): Promise<string | undefined> {
+async function choosing(): Promise<string | undefined> {
   if (!getSupabaseEnv()) return undefined;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  return data.user?.email;
+  return (await getChoosingPassword(await createClient()))?.email;
 }
 
 export default async function NewPasswordPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const token = first((await searchParams).token);
-  return <NewPasswordForm token={token} account={token ? undefined : await signedInAs()} />;
+  return <NewPasswordForm token={token} account={token ? undefined : await choosing()} />;
 }

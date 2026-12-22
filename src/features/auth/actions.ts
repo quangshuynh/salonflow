@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { explain, isExpired } from "@/features/auth/messages";
 import { afterSignIn, HOME } from "@/features/auth/paths";
+import { getChoosingPassword } from "@/features/auth/session";
 import { createClient, forgetSession } from "@/lib/db/server";
 import { logFailure } from "@/lib/log";
 import {
@@ -131,8 +132,8 @@ export type NewPasswordResult = {
 
 /**
  * Sets the password of whoever a link was sent to or, without one, of
- * whoever is signed in. Never the second because the first didn't work out:
- * they needn't be the same person.
+ * whoever has just opened theirs here. Never the second because the first
+ * didn't work out: they needn't be the same person.
  */
 export async function setNewPassword({
   password,
@@ -152,6 +153,8 @@ export async function setNewPassword({
       logFailure("auth", "check reset link", error);
       return { error: explain(error) ?? "Couldn't change your password. Try again." };
     }
+  } else if (!(await getChoosingPassword(supabase))) {
+    return { expired: true };
   }
 
   const { error } = await supabase.auth.updateUser(parsed.data);

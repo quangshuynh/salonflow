@@ -19,8 +19,8 @@ port = 54522
 shadow_port = 54520
 major_version = 17
 
-# Salons are made by scripts/seed-local.mjs, through sign-up and the API like
-# anybody's, not by writing rows underneath them.
+# Salons are made by scripts/lib/local-salons.mjs, through sign-up and the API
+# like anybody's, not by writing rows underneath them.
 [db.seed]
 enabled = false
 
@@ -39,7 +39,9 @@ enable_anonymous_sign_ins = false
 [auth.email]
 enable_signup = true
 enable_confirmations = false
-# A computer that was left signed in isn't enough to change the password.
+# Whoever signed in more than a day ago can't change the password with that
+# alone. The app is stricter: it only takes one from a link that has just
+# been opened (src/features/auth/session.ts).
 secure_password_change = true
 
 # A hosted project needs these two as well: docs/supabase-setup.md. Their

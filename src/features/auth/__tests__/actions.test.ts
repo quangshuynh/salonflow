@@ -22,6 +22,11 @@ const refused = (code: string, message = `${code}: internal words`) => ({
   error: Object.assign(new Error(message), { code }),
 });
 const accepted = { data: { user: { id: "u1" }, session: {} }, error: null };
+/** How somebody signed in, and how long ago, as their session tells it. */
+const signedInBy = (method: string, secondsAgo = 0) => ({
+  data: { claims: { amr: [{ method, timestamp: Date.now() / 1000 - secondsAgo }] } },
+  error: null,
+});
 
 function connect(methods: Record<string, unknown>, answers: Record<string, Answer> = {}) {
   const { client, calls } = recordingClient(answers);
@@ -175,7 +180,11 @@ describe("choosing a new password", () => {
   });
 
   it("doesn't need the link again to try another password", async () => {
-    const { service } = connect({ verifyOtp: accepted, updateUser: refused("weak_password") });
+    const { service } = connect({
+      verifyOtp: accepted,
+      updateUser: refused("weak_password"),
+      getClaims: signedInBy("otp"),
+    });
     const first = await auth.setNewPassword({ password, token: "t0k3n" });
     expect(first).toEqual({ error: expect.stringMatching(/guess/), verified: true });
 
@@ -184,15 +193,33 @@ describe("choosing a new password", () => {
     expect(service.verifyOtp).toHaveBeenCalledOnce();
   });
 
-  it("asks for a new link when there is none, and it can't tell who this is", async () => {
-    // The second is somebody at a computer that was left signed in days ago.
-    for (const code of ["session_not_found", "reauthentication_needed"]) {
-      connect({ updateUser: refused(code) });
-      expect(await auth.setNewPassword({ password }), code).toEqual({ expired: true });
+  it("can follow a link that has just been opened here", async () => {
+    for (const method of ["otp", "recovery", "magiclink"]) {
+      connect({ updateUser: accepted, getClaims: signedInBy(method, 10 * 60) });
+      expect(await auth.setNewPassword({ password }), method).toEqual({ done: true });
     }
   });
 
-  it("can't be skipped with a short one", async () => {
+  it("takes more than a computer that was left signed in", async () => {
+    for (const claims of [
+      signedInBy("password"),
+      // They did choose a new one here, but that was before lunch.
+      signedInBy("recovery", 60 * 60),
+      { data: null, error: null },
+      { data: null, error: new Error("unreachable") },
+    ]) {
+      const { service } = connect({ updateUser: accepted, getClaims: claims });
+      expect(await auth.setNewPassword({ password })).toEqual({ expired: true });
+      expect(service.updateUser).not.toHaveBeenCalled();
+    }
+  });
+
+  it("asks for a new link when the session has ended meanwhile", async () => {
+    connect({ updateUser: refused("session_not_found"), getClaims: signedInBy("otp") });
+    expect(await auth.setNewPassword({ password })).toEqual({ expired: true });
+  });
+
+  it("can't be a short one", async () => {
     const { service } = connect({ verifyOtp: accepted, updateUser: accepted });
     expect((await auth.setNewPassword({ password: "short", token: "t" })).error).toMatch(/8/);
     expect(service.verifyOtp).not.toHaveBeenCalled();
