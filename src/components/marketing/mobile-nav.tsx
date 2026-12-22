@@ -13,13 +13,13 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { APP_NAME, MARKETING_NAV } from "@/lib/constants";
+import { APP_NAME } from "@/lib/constants";
 
 /**
  * Marketing navigation for viewports too narrow for the inline links.
  * Without this the Features and Pricing sections are unreachable on a phone.
  */
-export function MobileNav() {
+export function MobileNav({ links }: { links: { title: string; href: string }[] }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -40,7 +40,7 @@ export function MobileNav() {
           </SheetTitle>
         </SheetHeader>
         <nav className="flex flex-col px-2" aria-label="Main">
-          {MARKETING_NAV.map((item) => (
+          {links.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -50,13 +50,6 @@ export function MobileNav() {
               {item.title}
             </Link>
           ))}
-          <Link
-            href="/dashboard"
-            onClick={() => setOpen(false)}
-            className="rounded-lg px-2 py-2.5 text-sm font-medium hover:bg-muted"
-          >
-            Dashboard
-          </Link>
         </nav>
       </SheetContent>
     </Sheet>

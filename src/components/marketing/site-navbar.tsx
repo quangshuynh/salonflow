@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { MobileNav } from "@/components/marketing/mobile-nav";
+import { IS_DEMO, LINKS, START } from "@/components/marketing/start";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { ButtonLink } from "@/components/ui/button";
@@ -30,13 +31,19 @@ export function SiteNavbar() {
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
           <ButtonLink
-            href="/dashboard"
+            href={START.back.href}
             size="sm"
+            variant={IS_DEMO ? "default" : "ghost"}
             className="hidden sm:inline-flex"
           >
-            Open dashboard
+            {START.back.label}
           </ButtonLink>
-          <MobileNav />
+          {!IS_DEMO && (
+            <ButtonLink href={START.href} size="sm" className="hidden sm:inline-flex">
+              {START.label}
+            </ButtonLink>
+          )}
+          <MobileNav links={LINKS} />
         </div>
       </div>
     </header>

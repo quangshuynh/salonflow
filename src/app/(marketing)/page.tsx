@@ -1,7 +1,6 @@
-import { ArrowRight } from "lucide-react";
-
 import { FeaturesSection } from "@/components/marketing/features-section";
 import { PricingSection } from "@/components/marketing/pricing-section";
+import { START } from "@/components/marketing/start";
 import { ButtonLink } from "@/components/ui/button";
 
 /**
@@ -25,30 +24,23 @@ export default function HomePage() {
           Run your salon&apos;s whole day from one screen
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-base text-pretty text-muted-foreground sm:text-lg">
-          Scheduling, customers, staff, and revenue — SalonFlow keeps the
-          front desk moving so your team can stay behind the chair.
+          Customers book online, every appointment lands on one calendar,
+          and your team can stay behind the chair.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap">
-          <ButtonLink
-            href="/dashboard"
-            size="lg"
-            className="w-full sm:w-auto"
-          >
-            Explore the demo
-            <ArrowRight data-icon="inline-end" />
+          <ButtonLink href={START.href} size="lg" className="w-full sm:w-auto">
+            {START.label}
           </ButtonLink>
           <ButtonLink
-            href="/#features"
+            href={START.second.href}
             size="lg"
             variant="outline"
             className="w-full sm:w-auto"
           >
-            See features
+            {START.second.label}
           </ButtonLink>
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">
-          The demo runs on sample data — no account needed.
-        </p>
+        <p className="mt-4 text-xs text-muted-foreground">{START.note}</p>
         <dl className="mx-auto mt-12 grid max-w-2xl grid-cols-1 gap-6 border-t pt-8 text-left sm:mt-16 sm:grid-cols-3 sm:text-center">
           {HIGHLIGHTS.map(([stat, label]) => (
             <div
@@ -71,17 +63,9 @@ export default function HomePage() {
         <h2 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
           Ready to leave the paper book behind?
         </h2>
-        <p className="mx-auto mt-3 max-w-md text-pretty text-muted-foreground">
-          Walk through a full salon day — schedule, customers, staff, and
-          reports — with sample data already loaded.
-        </p>
-        <ButtonLink
-          href="/dashboard"
-          size="lg"
-          className="mt-8 w-full sm:w-auto"
-        >
-          Explore the demo
-          <ArrowRight data-icon="inline-end" />
+        <p className="mx-auto mt-3 max-w-md text-pretty text-muted-foreground">{START.closing}</p>
+        <ButtonLink href={START.href} size="lg" className="mt-8 w-full sm:w-auto">
+          {START.label}
         </ButtonLink>
       </section>
     </>

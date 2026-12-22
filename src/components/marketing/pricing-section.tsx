@@ -1,5 +1,6 @@
 import { Check, Clock } from "lucide-react";
 
+import { START } from "@/components/marketing/start";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { PLANS } from "@/features/account/plans";
@@ -13,10 +14,7 @@ export function PricingSection() {
           <h2 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
             Simple pricing that scales with your chairs
           </h2>
-          <p className="mt-3 text-pretty text-muted-foreground">
-            What we plan to charge at launch. Nothing can be bought yet, and
-            everything not marked as planned is open in the demo.
-          </p>
+          <p className="mt-3 text-pretty text-muted-foreground">{START.pricing}</p>
         </div>
         <div className="mt-10 grid gap-4 sm:mt-12 sm:gap-6 lg:grid-cols-3">
           {PLANS.map((tier) => (
@@ -57,12 +55,11 @@ export function PricingSection() {
                 ))}
               </ul>
               <ButtonLink
-                href="/dashboard"
+                href={START.href}
                 className="mt-8"
                 variant={tier.highlighted ? "default" : "outline"}
-                aria-label={`Explore the demo — ${tier.name} plan`}
               >
-                Explore the demo
+                {START.label}
               </ButtonLink>
             </div>
           ))}
