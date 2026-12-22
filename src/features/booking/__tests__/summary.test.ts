@@ -16,6 +16,7 @@ const CONFIRMED: Booking = {
   staffRequested: true,
   changeDeadline: "2026-06-21T16:00:00.000Z",
   canChange: true,
+  cancellation: null,
   salon: {
     slug: "glow-and-co",
     name: "Glow & Co.",
@@ -30,6 +31,12 @@ const CONFIRMED: Booking = {
   },
 };
 const PENDING: Booking = { ...CONFIRMED, status: "pending" };
+const CANCELLED: Booking = {
+  ...CONFIRMED,
+  status: "cancelled",
+  canChange: false,
+  cancellation: "customer",
+};
 const after = (booking: Booking) => Date.parse(booking.endsAt) + 60_000;
 
 describe("what someone reads about their booking", () => {
@@ -45,11 +52,37 @@ describe("what someone reads about their booking", () => {
   it("ends its sentences once, whatever the salon is called", () => {
     const paused = { ...CONFIRMED, salon: { ...CONFIRMED.salon, acceptingBookings: false } };
     const locked = { ...CONFIRMED, canChange: false };
-    const cancelled: Booking = { ...locked, status: "cancelled" };
-    for (const booking of [CONFIRMED, PENDING, paused, locked, cancelled]) {
+    const declined: Booking = { ...CANCELLED, cancellation: "declined" };
+    const byThem: Booking = { ...CANCELLED, cancellation: "salon" };
+    for (const booking of [CONFIRMED, PENDING, paused, locked, CANCELLED, declined, byThem]) {
       for (const now of [NOW, after(booking)]) {
         expect(JSON.stringify(bookingSummary(booking, { now, news: null }))).not.toContain("..");
       }
+    }
+  });
+
+  it("says who called it off, and doesn't blame the customer for a no", () => {
+    const { text } = bookingSummary(CANCELLED, { now: NOW, news: null });
+    expect(text).toMatch(/^Glow & Co\. can see that/);
+
+    const byThem = bookingSummary({ ...CANCELLED, cancellation: "salon" }, { now: NOW, news: null });
+    expect(byThem.text).toMatch(/^Glow & Co\. cancelled it/);
+    expect(byThem.text).toContain("contact them");
+
+    const no = bookingSummary({ ...CANCELLED, cancellation: "declined" }, { now: NOW, news: null });
+    expect(no.title).toBe("Your request was declined");
+    expect(no.text).toMatch(/^Glow & Co\. can't take you at this time/);
+    expect(no.text).toContain("pick another time");
+  });
+
+  it("sends nobody to pick another time while there is nowhere to pick one", () => {
+    const paused = { ...CONFIRMED.salon, acceptingBookings: false };
+    const declined: Booking = { ...CANCELLED, cancellation: "declined", salon: paused };
+    const unanswered: Booking = { ...PENDING, canChange: false, salon: paused };
+    for (const booking of [declined, unanswered]) {
+      const { text } = bookingSummary(booking, { now: after(booking), news: null });
+      expect(text).toMatch(/contact them/i);
+      expect(text).not.toMatch(/pick another/);
     }
   });
 
@@ -71,8 +104,7 @@ describe("what someone reads about their booking", () => {
   });
 
   it("has nothing to say about the link once it leads nowhere", () => {
-    const cancelled: Booking = { ...CONFIRMED, status: "cancelled" };
-    expect(bookingSummary(cancelled, { now: NOW, news: null }).aboutLink).toBeNull();
+    expect(bookingSummary(CANCELLED, { now: NOW, news: null }).aboutLink).toBeNull();
     expect(bookingSummary(CONFIRMED, { now: after(CONFIRMED), news: null }).aboutLink).toBeNull();
   });
 
@@ -103,7 +135,7 @@ describe("what someone reads about their booking", () => {
     const over = [
       { ...CONFIRMED, status: "completed" as const },
       { ...CONFIRMED, status: "no-show" as const },
-      { ...CONFIRMED, status: "cancelled" as const },
+      CANCELLED,
       CONFIRMED,
       PENDING,
     ];
@@ -142,10 +174,7 @@ describe("what someone reads about their booking", () => {
   });
 
   it("treats a cancelled appointment as over, even though its time is still to come", () => {
-    const summary = bookingSummary(
-      { ...CONFIRMED, status: "cancelled", canChange: false },
-      { now: NOW, news: null }
-    );
+    const summary = bookingSummary(CANCELLED, { now: NOW, news: null });
     expect(summary).toMatchObject({ upcoming: false, canRebook: true });
     expect(summary.title).toMatch(/cancelled/);
   });

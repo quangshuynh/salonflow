@@ -1,13 +1,18 @@
 import { createHash } from "node:crypto";
 
 import type { BookingRefusal } from "@/features/booking/errors";
-import type { Booking, SalonIdentity, SalonPage } from "@/features/booking/types";
-import type { DemoChange, DemoChanges } from "@/features/demo/changes";
+import type {
+  Booking,
+  Cancellation,
+  SalonIdentity,
+  SalonPage,
+} from "@/features/booking/types";
+import { historyOf, type DemoChange, type DemoChanges } from "@/features/demo/changes";
 import type { DemoSalon } from "@/features/demo/dataset";
 import { findAvailability } from "@/features/scheduling/availability";
 import type { AvailabilityQuery, Interval } from "@/features/scheduling/types";
 import { addDays, MINUTE_MS, todayIn, toZoned } from "@/lib/time";
-import type { BookingContact } from "@/lib/validations/booking";
+import { bookingTokenSchema, type BookingContact } from "@/lib/validations/booking";
 import type { Appointment } from "@/types";
 
 /**
@@ -20,8 +25,9 @@ import type { Appointment } from "@/types";
 type Refused = { refused: BookingRefusal };
 /** `existing` when there is nothing left to do and this is how it stands. */
 type Outcome = { change: DemoChange } | { existing: Booking } | Refused;
+/** With what the visitor did to it, where that matters. */
+type SalonNow = DemoSalon & { changes?: DemoChanges | null };
 
-const TOKEN = /^[A-Za-z0-9_-]{43,128}$/;
 const DAY_MS = 86_400_000;
 const LINK_LIFETIME_MS = 30 * DAY_MS;
 const MAX_UPCOMING = 5;
@@ -183,7 +189,18 @@ function assign(
   );
 }
 
-function describe(salon: DemoSalon, appointment: Appointment, now: number): Booking {
+function cancellationOf(
+  { changes = null }: SalonNow,
+  { id, status }: Appointment,
+  now: number
+): Cancellation | null {
+  if (status !== "cancelled") return null;
+  const event = historyOf(id, changes, now).findLast(({ toStatus }) => toStatus === "cancelled");
+  if (event?.actor === "customer") return "customer";
+  return event?.fromStatus === "pending" ? "declined" : "salon";
+}
+
+function describe(salon: SalonNow, appointment: Appointment, now: number): Booking {
   const startsAt = Date.parse(appointment.startsAt);
   const deadline = startsAt - salon.business.bookingChangeNoticeMin * MINUTE_MS;
   const service = salon.services.find(({ id }) => id === appointment.serviceId)!;
@@ -205,12 +222,13 @@ function describe(salon: DemoSalon, appointment: Appointment, now: number): Book
       startsAt > now &&
       (appointment.status === "pending" ||
         (appointment.status === "confirmed" && now <= deadline)),
+    cancellation: cancellationOf(salon, appointment, now),
     salon: identity(salon),
   };
 }
 
 function findByToken(salon: DemoSalon, token: string, now: number): Appointment | undefined {
-  if (!TOKEN.test(token)) return undefined;
+  if (!bookingTokenSchema.safeParse(token).success) return undefined;
   const id = appointmentIdFor(token);
   return salon.appointments.find(
     (item) => item.id === id && Date.parse(item.endsAt) > now - LINK_LIFETIME_MS
@@ -226,13 +244,13 @@ export function demoAppointmentId(
   return findByToken(salon, token, now)?.id;
 }
 
-export function demoBooking(salon: DemoSalon, token: string, now: number): Booking | null {
+export function demoBooking(salon: SalonNow, token: string, now: number): Booking | null {
   const appointment = findByToken(salon, token, now);
   return appointment ? describe(salon, appointment, now) : null;
 }
 
 export function bookInDemo(
-  salon: DemoSalon,
+  salon: SalonNow,
   input: {
     token: string;
     serviceId: string;
@@ -243,7 +261,7 @@ export function bookInDemo(
   },
   now: number
 ): Outcome {
-  if (!TOKEN.test(input.token)) return { refused: "invalid_link" };
+  if (!bookingTokenSchema.safeParse(input.token).success) return { refused: "invalid_link" };
   const existing = demoBooking(salon, input.token, now);
   if (existing) return { existing };
 
@@ -290,7 +308,7 @@ export function bookInDemo(
 }
 
 /** The booking behind a link, if its holder may still change it. */
-function claim(salon: DemoSalon, token: string, now: number): Appointment | Refused {
+function claim(salon: SalonNow, token: string, now: number): Appointment | Refused {
   const appointment = findByToken(salon, token, now);
   if (!appointment) return { refused: "booking_not_found" };
   const { canChange } = describe(salon, appointment, now);
@@ -299,7 +317,7 @@ function claim(salon: DemoSalon, token: string, now: number): Appointment | Refu
   return { refused: over ? "not_changeable" : "too_late" };
 }
 
-export function cancelInDemo(salon: DemoSalon, token: string, now: number): Outcome {
+export function cancelInDemo(salon: SalonNow, token: string, now: number): Outcome {
   const existing = demoBooking(salon, token, now);
   if (existing?.status === "cancelled") return { existing };
 
@@ -318,7 +336,7 @@ export function cancelInDemo(salon: DemoSalon, token: string, now: number): Outc
 }
 
 export function rescheduleInDemo(
-  salon: DemoSalon & { changes?: DemoChanges | null },
+  salon: SalonNow,
   input: { token: string; startsAt: number; staffId: string | null },
   now: number
 ): Outcome {

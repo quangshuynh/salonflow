@@ -15,6 +15,7 @@ const CONFIRMED: Booking = {
   staffRequested: true,
   changeDeadline: "2026-06-21T16:00:00.000Z",
   canChange: true,
+  cancellation: null,
   salon: {
     slug: "glow-and-co",
     name: "Glow & Co.",

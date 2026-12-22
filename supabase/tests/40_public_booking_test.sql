@@ -381,8 +381,8 @@ select test.ok(get_booking(test.token('wrong')) is null, 'link: any other opens 
 select test.ok(get_booking('') is null, 'link: an empty one opens nothing');
 select test.eq(
   (select array_agg(k order by k) from jsonb_object_keys(get_booking(test.token('first'))) k),
-  array['can_change', 'change_deadline', 'contact_name', 'ends_at', 'price_cents',
-        'salon', 'service', 'staff', 'staff_requested', 'starts_at', 'status'],
+  array['can_change', 'cancellation', 'change_deadline', 'contact_name', 'ends_at',
+        'price_cents', 'salon', 'service', 'staff', 'staff_requested', 'starts_at', 'status'],
   'link: reveals exactly these fields and nothing added since');
 
 -- ═════════════════════════════════════════════════════════════════════════
@@ -531,6 +531,26 @@ select test.eq(
   'pending', 'approval: moving a confirmed booking asks again');
 select test.eq(cancel_booking(test.token('ask')) ->> 'status', 'cancelled',
   'approval: a request can be withdrawn');
+
+-- Being told no is other news than having cancelled, and reads differently.
+select test.eq(get_booking(test.token('ask')) ->> 'cancellation', 'customer',
+  'cancelled: by whoever had the link');
+select test.ok(get_booking(test.token('reuse')) ->> 'cancellation' is null,
+  'cancelled: by nobody, as long as it is on');
+reset role;
+update appointments set status = 'cancelled'
+ where id = private.booking_for_link(test.token('reuse'));
+set role anon;
+select test.eq(get_booking(test.token('reuse')) ->> 'cancellation', 'declined',
+  'cancelled: a request that the salon said no to');
+reset role;
+update appointments set status = 'confirmed'
+ where id = private.booking_for_link(test.token('reuse'));
+update appointments set status = 'cancelled'
+ where id = private.booking_for_link(test.token('reuse'));
+set role anon;
+select test.eq(get_booking(test.token('reuse')) ->> 'cancellation', 'salon',
+  'cancelled: by the salon, after it had said yes');
 
 -- ═════════════════════════════════════════════════════════════════════════
 -- Abuse

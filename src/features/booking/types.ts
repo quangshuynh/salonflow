@@ -50,6 +50,9 @@ export type SalonPage = SalonIdentity & {
   staff: BookableStaff[];
 };
 
+/** By whoever has the link, by the salon, or by the salon saying no to a request. */
+export type Cancellation = "customer" | "salon" | "declined";
+
 /** One booking, as the person who made it sees it. */
 export type Booking = {
   status: AppointmentStatus;
@@ -64,6 +67,8 @@ export type Booking = {
   /** The last moment it can be changed online. */
   changeDeadline: string;
   canChange: boolean;
+  /** How it came to be cancelled, or null if it isn't. */
+  cancellation: Cancellation | null;
   salon: SalonIdentity;
 };
 

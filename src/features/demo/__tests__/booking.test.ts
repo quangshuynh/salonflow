@@ -170,6 +170,27 @@ describe("changing a booking in the demo", () => {
     expect(cancelInDemo(cancelled, TOKEN, NOW)).toMatchObject({ existing: { status: "cancelled" } });
   });
 
+  it("knows a no from the salon from a visit it called off", () => {
+    const { id } = requested.appointments.find(({ contactName }) => contactName === "Alex Visitor")!;
+    const change = (from: "pending" | "confirmed", to: "confirmed" | "cancelled"): DemoChange => ({
+      type: "status",
+      when: NOW,
+      id,
+      by: "staff",
+      from,
+      to,
+    });
+    const after = (...list: DemoChange[]) => {
+      const changes = { since: NOW, list };
+      return demoBooking({ ...applyChanges(requested, changes, NOW), changes }, TOKEN, NOW);
+    };
+    expect(after()?.cancellation).toBeNull();
+    expect(after(change("pending", "cancelled"))?.cancellation).toBe("declined");
+    expect(
+      after(change("pending", "confirmed"), change("confirmed", "cancelled"))?.cancellation
+    ).toBe("salon");
+  });
+
   it("moves to another free time and asks the salon again", () => {
     const [slot] = openings(requested, "srv-1", "stf-5");
     const result = rescheduleInDemo(

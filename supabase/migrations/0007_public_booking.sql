@@ -215,6 +215,17 @@ as $$
     'can_change',
       a.starts_at > now()
       and (a.status = 'pending' or (a.status = 'confirmed' and now() <= deadline.at)),
+    -- Who called it off. A request that was turned down is neither.
+    'cancellation', case when a.status = 'cancelled' then coalesce((
+      select case
+               when e.actor = 'customer' then 'customer'
+               when e.from_status = 'pending' then 'declined'
+               else 'salon'
+             end
+        from public.appointment_events e
+       where e.appointment_id = a.id and e.kind = 'status' and e.to_status = 'cancelled'
+       order by e.id desc
+       limit 1), 'salon') end,
     'salon', jsonb_build_object(
       'slug', b.slug, 'name', b.name, 'brand_color', b.brand_color,
       'email', b.email, 'phone', b.phone, 'address', b.address,

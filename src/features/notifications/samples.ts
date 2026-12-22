@@ -50,6 +50,7 @@ export function sampleEmails({
       staffRequested: true,
       changeDeadline: new Date(deadline).toISOString(),
       canChange: status === "pending" || (status === "confirmed" && readAt <= deadline),
+      cancellation: kind === "declined" ? "declined" : kind === "cancelled" ? "salon" : null,
       salon: {
         slug: settings.slug ?? "",
         name: settings.name,

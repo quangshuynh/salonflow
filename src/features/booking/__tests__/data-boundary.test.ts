@@ -74,6 +74,7 @@ const BOOKING: BookingRow = {
   staff_requested: false,
   change_deadline: "2026-06-21T14:00:00+00:00",
   can_change: true,
+  cancellation: null,
   service: { id: SERVICE, name: "Cut" },
   staff: { id: STAFF, name: "Ana" },
   salon: IDENTITY,
@@ -406,7 +407,10 @@ describe("demo mode", () => {
     ).toEqual({ ok: true });
     expect(await getBooking(TOKEN)).toMatchObject({ status: "pending", startsAt, contactName: "Grace" });
     expect(await cancelBooking(TOKEN)).toEqual({ ok: true });
-    expect(await getBooking(TOKEN)).toMatchObject({ status: "cancelled" });
+    expect(await getBooking(TOKEN)).toMatchObject({
+      status: "cancelled",
+      cancellation: "customer",
+    });
     expect(createClient).not.toHaveBeenCalled();
   });
 

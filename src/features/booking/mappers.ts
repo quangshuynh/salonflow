@@ -2,6 +2,7 @@ import {
   BRAND_COLORS,
   type Booking,
   type BrandColor,
+  type Cancellation,
   type SalonIdentity,
   type SalonPage,
 } from "@/features/booking/types";
@@ -59,6 +60,7 @@ export type BookingRow = {
   staff_requested: boolean;
   change_deadline: string;
   can_change: boolean;
+  cancellation: Cancellation | null;
   service: { id: string; name: string };
   staff: { id: string; name: string };
   salon: SalonIdentityRow;
@@ -159,6 +161,7 @@ export function mapBooking(row: BookingRow): Booking {
     staffRequested: row.staff_requested,
     changeDeadline: row.change_deadline,
     canChange: row.can_change,
+    cancellation: row.cancellation,
     salon: mapIdentity(row.salon),
   };
 }

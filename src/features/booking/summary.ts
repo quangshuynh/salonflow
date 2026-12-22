@@ -27,13 +27,27 @@ function waiting(salon: string, news: BookingNews): Words {
   return { title, text: `${salon} still has to confirm ${what}. It's held for you until they answer.` };
 }
 
-function over({ status, endsAt, salon }: Booking, now: number): Words {
+function over({ status, endsAt, cancellation, salon }: Booking, now: number): Words {
+  const instead = salon.acceptingBookings
+    ? "Contact them, or pick another time."
+    : "Contact them to find another time.";
   switch (status) {
-    case "cancelled":
+    case "cancelled": {
+      if (cancellation === "declined") {
+        return {
+          title: "Your request was declined",
+          text: `${salon.name} can't take you at this time. ${instead}`,
+        };
+      }
+      const how =
+        cancellation === "salon"
+          ? `${salon.name} cancelled it. If you didn't expect that, contact them.`
+          : `${salon.name} can see that, and the time is free for somebody else.`;
       return {
         title: "This appointment is cancelled",
-        text: `${salon.name} can see that, and the time is free for somebody else.`,
+        text: `${how} If it's in your calendar, remove it there too.`,
       };
+    }
     case "no-show":
       return {
         title: "This appointment was missed",
@@ -42,7 +56,7 @@ function over({ status, endsAt, salon }: Booking, now: number): Words {
     case "pending":
       return {
         title: "This request was never confirmed",
-        text: `Its time has passed and ${salon.name} didn't answer. Contact them, or pick another time.`,
+        text: `Its time has passed and ${salon.name} didn't answer. ${instead}`,
       };
     case "confirmed":
       if (now < Date.parse(endsAt)) {
