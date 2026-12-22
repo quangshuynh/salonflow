@@ -6,6 +6,7 @@ import { AppointmentList } from "@/components/appointments/appointment-list";
 import { CustomerActions } from "@/components/customers/customer-actions";
 import { BackLink } from "@/components/shared/back-link";
 import { Figures } from "@/components/shared/figures";
+import { splitVisits } from "@/features/appointments/helpers";
 import { getCustomerAppointments } from "@/features/appointments/queries";
 import { getCustomerById } from "@/features/customers/queries";
 import { getBusinessSettings, getNow } from "@/features/settings/queries";
@@ -31,12 +32,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     getNow(),
   ]);
   const { id, name, email, phone } = customer;
-  // Today counts as coming up until it is over, as in the appointment list.
-  const today = zonedToInstant(todayIn(timeZone, now), 0, timeZone);
-  const upcoming = appointments
-    .filter(({ startsAt }) => Date.parse(startsAt) >= today)
-    .reverse();
-  const past = appointments.filter(({ startsAt }) => Date.parse(startsAt) < today);
+  const startOfToday = zonedToInstant(todayIn(timeZone, now), 0, timeZone);
+  const { upcoming, past } = splitVisits(appointments, startOfToday);
 
   return (
     <div className="flex flex-col gap-6">

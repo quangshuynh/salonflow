@@ -4,6 +4,7 @@ import {
   groupByDay,
   offHours,
   placeOnDay,
+  splitVisits,
   visibleHours,
 } from "@/features/appointments/helpers";
 import { appointment } from "@/test/fixtures";
@@ -32,6 +33,22 @@ describe("groupByDay", () => {
       ["2026-06-16", ["evening"]],
       ["2026-06-17", ["morning"]],
     ]);
+  });
+});
+
+describe("splitVisits", () => {
+  it("keeps what is over or off out of what is coming up, whatever its time", () => {
+    const visits = [
+      at("asked for", 960, 1020, "pending"),
+      at("done early", 930, 990, "completed"),
+      at("called off", 1020, 1080, "cancelled"),
+      at("this morning", 540, 600),
+      at("yesterday", -600, -540),
+    ];
+    const { upcoming, past } = splitVisits(visits, Date.parse("2026-06-16T07:00:00Z"));
+    // The next one first, and the latest first of those behind them.
+    expect(upcoming.map(({ id }) => id)).toEqual(["this morning", "asked for"]);
+    expect(past.map(({ id }) => id)).toEqual(["called off", "done early", "yesterday"]);
   });
 });
 

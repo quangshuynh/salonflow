@@ -1,3 +1,4 @@
+import { isOpenStatus } from "@/features/appointments/constants";
 import type { Interval } from "@/features/scheduling/types";
 import { toZoned, type LocalDate } from "@/lib/time";
 import type { AppointmentWithRelations } from "@/types";
@@ -31,6 +32,24 @@ export function groupByDay(
     else days.set(date, [appointment]);
   }
   return [...days].map(([date, list]) => ({ date, appointments: list }));
+}
+
+/**
+ * What a customer still has ahead of them, the next one first, and what is
+ * behind them, the latest first. Today counts as ahead until it is over, but
+ * a visit that is done or called off never does.
+ */
+export function splitVisits(
+  appointments: AppointmentWithRelations[],
+  startOfToday: number
+): { upcoming: AppointmentWithRelations[]; past: AppointmentWithRelations[] } {
+  const inOrder = [...appointments].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const isAhead = ({ status, startsAt }: AppointmentWithRelations) =>
+    isOpenStatus(status) && Date.parse(startsAt) >= startOfToday;
+  return {
+    upcoming: inOrder.filter(isAhead),
+    past: inOrder.filter((appointment) => !isAhead(appointment)).reverse(),
+  };
 }
 
 /** The part of an interval that falls on a date, or null if none does. */

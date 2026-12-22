@@ -57,6 +57,10 @@ test("a booking reaches the calendar, the customer's history and the reports", a
   await expect(page.getByRole("heading", { level: 1, name: "Priya Raman" })).toBeVisible();
   expect(await figure(page, "Visits")).toBe(1);
   expect(await figure(page, "Spent")).toBe(40);
+  // Done ahead of time, it is behind them all the same.
+  const history = page.getByRole("region", { name: "History" });
+  await expect(history.getByRole("button", { name: /Blowout & Style/ })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Coming up" })).toContainText("Nothing booked.");
 
   await page.goto("/reports?days=7");
   expect(await figure(page, "Takings")).toBe(takings + 40);
