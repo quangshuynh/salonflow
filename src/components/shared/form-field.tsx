@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
 
 /** What ties a control to its label, hint and error. */
 export type FieldControl = {
@@ -17,7 +18,7 @@ type FormFieldProps = {
   hint?: React.ReactNode;
   error?: { message?: string };
   optional?: boolean;
-  /** Something small beside the label. */
+  /** Something small beside the label. The keyboard gets to it after the control. */
   action?: React.ReactNode;
   className?: string;
   children: (control: FieldControl) => React.ReactNode;
@@ -41,13 +42,12 @@ export function FormField({
   const describedBy = [hint && `${id}-hint`, message && `${id}-error`].filter(Boolean).join(" ");
 
   return (
-    <Field className={className} data-invalid={message ? true : undefined}>
-      <div className="flex min-h-5 items-center justify-between gap-2">
+    <Field className={cn("relative", className)} data-invalid={message ? true : undefined}>
+      <div className="flex min-h-5 items-center">
         <FieldLabel htmlFor={id}>
           {label}
           {optional && <span className="font-normal text-muted-foreground">Optional</span>}
         </FieldLabel>
-        {action}
       </div>
       {children({
         id,
@@ -56,6 +56,9 @@ export function FormField({
       })}
       {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
       <FieldError id={`${id}-error`} errors={error && [error]} />
+      {action && (
+        <div className="absolute top-0 right-0 flex h-5 w-auto! items-center">{action}</div>
+      )}
     </Field>
   );
 }

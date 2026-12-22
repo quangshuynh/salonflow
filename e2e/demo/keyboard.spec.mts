@@ -73,3 +73,13 @@ test("an appointment can be booked, moved and cancelled without a mouse", async 
   await expect(heading).toHaveText("This appointment is cancelled");
   await expect(heading).toBeFocused();
 });
+
+test("a form opens with its first field ready to type in", async ({ page }) => {
+  await page.goto("/appointments");
+  await page.getByRole("button", { name: "New appointment" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByRole("combobox", { name: "Customer" })).toBeFocused();
+  await page.keyboard.type("willa");
+  await page.getByRole("option", { name: /Willa Vance/ }).click();
+  await expect(form.getByRole("combobox", { name: "Customer" })).toHaveValue("Willa Vance");
+});

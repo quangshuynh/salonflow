@@ -107,7 +107,13 @@ test("a forgotten password is replaced from an email", async ({ page, town, brow
 test("signing in leads back to the page somebody was on", async ({ page, town }) => {
   await page.goto("/customers?q=percy");
   await expect(page).toHaveURL(/\/login\?next=/);
-  await signIn(page, town.salon("harbor"));
+
+  // Without a mouse, from the address straight on to the password.
+  const { email, password } = town.salon("harbor");
+  await page.getByLabel("Email").fill(email);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(password);
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/customers\?q=percy$/);
   await expect(page.getByRole("link", { name: "Percy O'Neill" }).filter({ visible: true })).toBeVisible();
 });
