@@ -3,17 +3,18 @@ import type { AppointmentWithRelations, Customer } from "@/types";
 
 type Cell = string | number | null;
 
-/** Digits and what people put between them: nothing here can be a formula. */
-const PLAIN_NUMBER = /^\+?[\d\s().-]*$/;
 /** What makes a spreadsheet run a cell, wide forms included. */
 const FORMULA = /^\s*[=+\-@＝＋－＠]|^[\t\r]/;
+/** A number to a spreadsheet, which would drop the zero in front. */
+const LEADING_ZERO = /^0\d+$/;
 
 /**
  * Customers type their own names and notes on a public page, and spreadsheets
- * run whatever looks like a formula. An apostrophe in front makes it text.
+ * run whatever looks like a formula. An apostrophe in front makes it text. A
+ * phone number needs one too, or "+1-555-010-1234" is minus 1,798.
  */
 function harmless(text: string): string {
-  return FORMULA.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text;
+  return FORMULA.test(text) || LEADING_ZERO.test(text) ? `'${text}` : text;
 }
 
 /** Rows as a CSV file that opens properly in a spreadsheet, accents and all. */

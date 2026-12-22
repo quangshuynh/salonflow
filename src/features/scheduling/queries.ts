@@ -9,6 +9,7 @@ import {
   type WindowRow,
 } from "@/features/booking/mappers";
 import { getSupabaseEnv } from "@/lib/db/env";
+import { readAllRows } from "@/lib/db/rows";
 import { createClient } from "@/lib/db/server";
 import { addDays } from "@/lib/time";
 
@@ -67,20 +68,28 @@ export async function getSalonSchedule(from: number, to: number): Promise<SalonS
       .select("staff_id, weekday, starts_min, ends_min")
       .order("weekday")
       .order("starts_min"),
-    supabase
-      .from("staff_time_off")
-      .select("id, staff_id, starts_at, ends_at, reason")
-      .gt("ends_at", start)
-      .lt("starts_at", end)
-      .order("starts_at"),
-    supabase
-      .from("business_closures")
-      .select("id, starts_on, ends_on, reason")
-      .gte("ends_on", firstDate)
-      .lte("starts_on", lastDate)
-      .order("starts_on"),
+    readAllRows<TimeOffRow>((first, last) =>
+      supabase
+        .from("staff_time_off")
+        .select("id, staff_id, starts_at, ends_at, reason", { count: "exact" })
+        .gt("ends_at", start)
+        .lt("starts_at", end)
+        .order("starts_at")
+        .order("id")
+        .range(first, last)
+    ),
+    readAllRows<ClosureRow & { id: string }>((first, last) =>
+      supabase
+        .from("business_closures")
+        .select("id, starts_on, ends_on, reason", { count: "exact" })
+        .gte("ends_on", firstDate)
+        .lte("starts_on", lastDate)
+        .order("starts_on")
+        .order("id")
+        .range(first, last)
+    ),
   ]);
-  for (const { error } of [staff, hours, own, breaks, timeOff, closures]) {
+  for (const { error } of [staff, hours, own, breaks]) {
     if (error) throw error;
   }
 
@@ -90,7 +99,7 @@ export async function getSalonSchedule(from: number, to: number): Promise<SalonS
 
   return {
     hours: salonHours,
-    closures: (closures.data as (ClosureRow & { id: string })[]).map((row) => ({
+    closures: closures.map((row) => ({
       id: row.id,
       ...mapClosure(row),
     })),
@@ -99,7 +108,7 @@ export async function getSalonSchedule(from: number, to: number): Promise<SalonS
         staffId: id,
         hours: follows_business_hours ? salonHours : windowsOf(own.data, id),
         breaks: windowsOf(breaks.data, id),
-        timeOff: (timeOff.data as TimeOffRow[])
+        timeOff: timeOff
           .filter((row) => row.staff_id === id)
           .map((row) => ({
             id: row.id,

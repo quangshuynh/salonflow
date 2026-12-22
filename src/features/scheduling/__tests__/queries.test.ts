@@ -43,6 +43,37 @@ describe("getSalonSchedule", () => {
   });
 });
 
+describe("getSalonSchedule, for years at once", () => {
+  it("reads past the most rows the API returns at once", async () => {
+    const page = (count: number) => ({
+      data: Array.from({ length: count }, (_, i) => ({
+        id: `t${i}`,
+        staff_id: "a",
+        starts_at: "2026-06-18T20:00:00Z",
+        ends_at: "2026-06-19T20:00:00Z",
+        reason: null,
+        starts_on: "2026-06-18",
+        ends_on: "2026-06-19",
+      })),
+      error: null,
+      count: 1200,
+    });
+    supabase.mockResolvedValue(
+      recordingClient({
+        staff: rows([{ id: "a", follows_business_hours: true }]),
+        business_hours: rows([]),
+        staff_hours: rows([]),
+        staff_breaks: rows([]),
+        staff_time_off: [page(1000), page(200)],
+        business_closures: [page(1000), page(200)],
+      }).client
+    );
+    const { team, closures } = await getSalonSchedule(0, Date.parse("2100-01-01T00:00:00Z"));
+    expect(team[0].timeOff).toHaveLength(1200);
+    expect(closures).toHaveLength(1200);
+  });
+});
+
 describe("getStaffServices", () => {
   it("reads past the most rows the API returns at once", async () => {
     const page = (count: number, staff: string) =>

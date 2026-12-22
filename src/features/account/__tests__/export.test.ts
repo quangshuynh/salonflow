@@ -28,9 +28,16 @@ describe("a file a spreadsheet can open", () => {
     }
   });
 
-  it("leaves numbers and phone numbers as they are", () => {
-    expect(lines(toCsv([[-12.5, "+1 (555) 010-1234", "555-0100", 0, null, ""]]))).toEqual([
-      "-12.5,+1 (555) 010-1234,555-0100,0,,",
+  it("keeps every digit of a phone number", () => {
+    // Read as numbers, these would be 15550101234, -1798 and 2079460018.
+    expect(lines(toCsv([["+15550101234", "+1-555-010-1234", "02079460018"]]))).toEqual([
+      "'+15550101234,'+1-555-010-1234,'02079460018",
+    ]);
+  });
+
+  it("leaves everything else as it is", () => {
+    expect(lines(toCsv([[-12.5, "(555) 010-1234", "555-0100", "0", 0, "80.00", null, ""]]))).toEqual([
+      "-12.5,(555) 010-1234,555-0100,0,0,80.00,,",
     ]);
   });
 });
