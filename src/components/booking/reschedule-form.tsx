@@ -16,7 +16,7 @@ import { rescheduleBooking } from "@/features/booking/actions";
 import { settle, UNANSWERED } from "@/features/booking/errors";
 import { managePath } from "@/features/booking/paths";
 import type { BookableStaff, Booking } from "@/features/booking/types";
-import { formatDay, formatDuration, formatMoney, formatTime } from "@/lib/format";
+import { formatDay, formatDuration, formatMoney, formatTime, sentence } from "@/lib/format";
 import { MINUTE_MS, todayIn, toZoned } from "@/lib/time";
 
 const ANYONE = "any";
@@ -92,7 +92,7 @@ export function RescheduleForm({
         </h1>
         <p className="mt-2 mb-6 text-pretty text-muted-foreground">
           {service.name} at {salon.name}, now on {day(startsAt)} at {formatTime(startsAt, timeZone)}{" "}
-          with {staff.name}. You keep that time until you pick another.
+          {sentence(`with ${staff.name}`)} You keep that time until you pick another.
         </p>
 
         <FormError error={problem} className="mb-5" />

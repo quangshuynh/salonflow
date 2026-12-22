@@ -42,6 +42,17 @@ describe("what someone reads about their booking", () => {
     }
   });
 
+  it("ends its sentences once, whatever the salon is called", () => {
+    const paused = { ...CONFIRMED, salon: { ...CONFIRMED.salon, acceptingBookings: false } };
+    const locked = { ...CONFIRMED, canChange: false };
+    const cancelled: Booking = { ...locked, status: "cancelled" };
+    for (const booking of [CONFIRMED, PENDING, paused, locked, cancelled]) {
+      for (const now of [NOW, after(booking)]) {
+        expect(JSON.stringify(bookingSummary(booking, { now, news: null }))).not.toContain("..");
+      }
+    }
+  });
+
   it("says until when it can be changed, on the salon's clock", () => {
     const summary = bookingSummary(CONFIRMED, { now: NOW, news: null });
     expect(summary).toMatchObject({ title: "You're booked", canMove: true, canCancel: true });

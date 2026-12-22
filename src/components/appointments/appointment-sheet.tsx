@@ -31,7 +31,7 @@ import {
 import { isOpenStatus } from "@/features/appointments/constants";
 import type { BookingOptions } from "@/features/appointments/options";
 import { attempt } from "@/lib/attempt";
-import { formatDay, formatDuration, formatMoney, formatTimeRange } from "@/lib/format";
+import { formatDay, formatDuration, formatMoney, formatTimeRange, sentence } from "@/lib/format";
 import { todayIn, toZoned } from "@/lib/time";
 import type { AppointmentStatus, AppointmentWithRelations } from "@/types";
 
@@ -235,7 +235,7 @@ function Summary({
         <p className="text-muted-foreground">
           {formatDuration(length)}, {formatMoney(price)}
           {appointment.staffRequested === false && ". They were happy with anyone."}
-          {appointment.staffRequested === true && `. They asked for ${staff.name}.`}
+          {appointment.staffRequested === true && sentence(`. They asked for ${staff.name}`)}
         </p>
       </SheetDescription>
       <div className="flex flex-wrap gap-x-4 gap-y-1">

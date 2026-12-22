@@ -1,7 +1,7 @@
 import { bookingPath, managePath } from "@/features/booking/paths";
 import type { Booking, BrandColor } from "@/features/booking/types";
 import type { DueNotification, Email, NotificationKind } from "@/features/notifications/types";
-import { formatDay, formatMoney, formatTime, zoneLabel } from "@/lib/format";
+import { formatDay, formatMoney, formatTime, sentence, zoneLabel } from "@/lib/format";
 import { toZoned } from "@/lib/time";
 
 /**
@@ -41,7 +41,9 @@ function words(kind: NotificationKind, { status, salon }: Booking): Words {
     case "cancelled":
       return {
         news: "Cancelled",
-        opening: `This appointment is cancelled. If you didn't expect that, contact ${salon.name}.`,
+        opening: sentence(
+          `This appointment is cancelled. If you didn't expect that, contact ${salon.name}`
+        ),
       };
     case "changed":
       return {
@@ -85,10 +87,11 @@ export function writeEmail({
     after: gone ? [] : [terms(booking)],
     contact: [salon.address, salon.phone, salon.email].filter((line) => line !== null),
     // Anyone can type anyone's address into a public form.
-    footer:
+    footer: sentence(
       kind === "requested" || kind === "booked"
-        ? `Someone booked at ${salon.name} with this email address. If it wasn't you, cancel it from the link above.`
-        : `You're getting this because of a booking at ${salon.name}.`,
+        ? `Someone booked at ${salon.name} with this email address. If it wasn't you, cancel it from the link above`
+        : `You're getting this because of a booking at ${salon.name}`
+    ),
   };
   const subject = `${news}: ${service.name}, ${formatDay(date)} at ${time}`;
   return {
@@ -126,7 +129,7 @@ function rebook({ salon }: Booking, siteUrl: string): Link | null {
 }
 
 function terms({ status, canChange, changeDeadline, salon }: Booking): string {
-  if (!canChange) return `To change it, contact ${salon.name}.`;
+  if (!canChange) return sentence(`To change it, contact ${salon.name}`);
   const deadline = Date.parse(changeDeadline);
   const until =
     status === "pending"

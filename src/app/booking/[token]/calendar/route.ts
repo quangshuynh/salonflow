@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { calendarFile } from "@/features/booking/calendar-file";
 import { getBooking } from "@/features/booking/queries";
 import { getNow } from "@/features/settings/queries";
+import { sentence } from "@/lib/format";
 import { logFailure } from "@/lib/log";
 
 /** The appointment as a file any phone or desktop calendar can open. */
@@ -31,7 +32,7 @@ export async function GET(
     endsAt,
     title: `${service.name} at ${salon.name}`,
     location: salon.address,
-    description: `With ${staff.name}.${contact ? ` To reach ${salon.name}: ${contact}.` : ""}`,
+    description: `${sentence(`With ${staff.name}`)}${contact ? ` To reach ${salon.name}: ${contact}` : ""}`,
     status,
     now: await getNow(),
   });

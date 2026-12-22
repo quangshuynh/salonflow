@@ -1,5 +1,5 @@
 import type { Booking } from "@/features/booking/types";
-import { formatDay, formatTime } from "@/lib/format";
+import { formatDay, formatTime, sentence } from "@/lib/format";
 import { toZoned } from "@/lib/time";
 
 /** What has just happened, when that is why somebody is looking. */
@@ -48,12 +48,15 @@ function over({ status, endsAt, salon }: Booking, now: number): Words {
       if (now < Date.parse(endsAt)) {
         return {
           title: "This appointment has started",
-          text: `If you're running late, contact ${salon.name}.`,
+          text: sentence(`If you're running late, contact ${salon.name}`),
         };
       }
     // falls through
     default:
-      return { title: "This appointment is over", text: `Thanks for visiting ${salon.name}.` };
+      return {
+        title: "This appointment is over",
+        text: sentence(`Thanks for visiting ${salon.name}`),
+      };
   }
 }
 
@@ -101,7 +104,9 @@ export function bookingSummary(
       : `${formatDay(toZoned(deadline, salon.timeZone).date, "long")} at ${formatTime(deadline, salon.timeZone)}`;
   let terms = `It's too close to the appointment to change it here. Contact ${salon.name} instead.`;
   if (canMove) terms = `You can move or cancel it here until ${until}.`;
-  else if (canChange) terms = `You can cancel it here until ${until}. To move it, contact ${salon.name}.`;
+  else if (canChange) {
+    terms = sentence(`You can cancel it here until ${until}. To move it, contact ${salon.name}`);
+  }
 
   return {
     ...words,

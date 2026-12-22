@@ -11,6 +11,7 @@ import {
   formatTime,
   formatTimeRange,
   formatWait,
+  sentence,
   zoneLabel,
 } from "@/lib/format";
 
@@ -101,4 +102,10 @@ describe("lengths of time", () => {
   ])("writes %i minutes of notice as %s", (minutes, text) => {
     expect(formatWait(minutes)).toBe(text);
   });
+});
+
+it("ends a sentence once, also after a name with a full stop of its own", () => {
+  expect(sentence("Contact Harbor & Vine")).toBe("Contact Harbor & Vine.");
+  expect(sentence("Contact Glow & Co.")).toBe("Contact Glow & Co.");
+  expect(sentence("Contact Who's Next?")).toBe("Contact Who's Next?");
 });

@@ -60,6 +60,11 @@ describe("what customers are written", () => {
     expect(text).toContain("(555) 010-2000");
   });
 
+  it.each(NOTIFICATION_KINDS)("%s: ends its sentences once, whatever the salon is called", (kind) => {
+    const locked = { ...HOW_IT_STANDS[kind], canChange: false };
+    for (const { text } of [write(kind), write(kind, locked)]) expect(text).not.toContain("..");
+  });
+
   it("never calls something booked that the salon hasn't agreed to", () => {
     for (const email of [write("requested"), write("changed", PENDING)]) {
       expect(email.subject).not.toMatch(/booked|confirmed/i);

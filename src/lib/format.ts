@@ -132,3 +132,8 @@ export function formatWait(minutes: number): string {
 export function countOf(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
+
+/** With a full stop, unless it ends in a name that has one, like "Glow & Co." */
+export function sentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
