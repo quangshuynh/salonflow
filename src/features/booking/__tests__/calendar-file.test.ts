@@ -26,6 +26,14 @@ describe("the calendar file", () => {
     expect(file).toContain("DTSTAMP:20260616T200000Z\r\n");
   });
 
+  it("lets a later copy replace an earlier one, for as long as calendars can count", () => {
+    const copy = (now: number) =>
+      Number(/^SEQUENCE:(\d+)\r$/m.exec(calendarFile({ ...EVENT, now }))?.[1]);
+    expect(copy(EVENT.now)).toBeGreaterThan(0);
+    expect(copy(EVENT.now + 60_000)).toBeGreaterThan(copy(EVENT.now));
+    expect(copy(Date.parse("2100-01-01T00:00:00Z"))).toBeLessThan(2 ** 31);
+  });
+
   it("escapes what would otherwise end a field early", () => {
     const file = unfold(calendarFile(EVENT));
     expect(file).toContain("SUMMARY:Cut\\, Color & Style\\; at Glow\r\n");

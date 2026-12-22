@@ -1,3 +1,4 @@
+import { MINUTE_MS } from "@/lib/time";
 import type { AppointmentStatus } from "@/types";
 
 /**
@@ -58,6 +59,9 @@ export function calendarFile(event: {
     "BEGIN:VEVENT",
     `UID:${escape(event.uid)}@salonflow`,
     `DTSTAMP:${stamp(event.now)}`,
+    // Some calendars keep the first copy they were given, however old, unless
+    // the next one has a higher number.
+    `SEQUENCE:${Math.floor(event.now / MINUTE_MS)}`,
     `DTSTART:${stamp(event.startsAt)}`,
     `DTEND:${stamp(event.endsAt)}`,
     `SUMMARY:${escape(event.title)}`,

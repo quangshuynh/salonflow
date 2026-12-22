@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, loseAnswer, test } from "./support.mjs";
 
 test("cancelling shows that it's cancelled, there and then", async ({ page, town }) => {
@@ -81,4 +83,19 @@ test("moving goes back to the appointment, at its new time", async ({ page, town
   await page.goBack();
   await expect(heading).toHaveText("You're booked");
   await expect(page.getByText(chosen, { exact: true })).toBeVisible();
+});
+
+test("the appointment can be added to any calendar", async ({ page, town }) => {
+  const booking = await town.book("harbor", { service: "Haircut" });
+  await page.goto(booking.page);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Add to calendar" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("appointment.ics");
+  const file = await readFile(await download.path(), "utf8");
+  expect(file).toContain(`DTSTART:${booking.startsAt.replace(/[-:]|\.000/g, "")}`);
+  expect(file).toContain("SUMMARY:Haircut at Harbor & Vine");
+  // It may be shared, and the link would let anybody cancel.
+  expect(file).not.toContain(booking.page.split("/").at(-1));
 });
