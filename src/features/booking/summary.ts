@@ -1,0 +1,102 @@
+import type { Booking } from "@/features/booking/types";
+import { formatDay, formatTime } from "@/lib/format";
+import { toZoned } from "@/lib/time";
+
+/** What has just happened, when that is why somebody is looking. */
+export type BookingNews = "booked" | "moved" | null;
+
+export type BookingSummary = {
+  title: string;
+  text: string;
+  /** Still going ahead, as far as anyone knows. */
+  upcoming: boolean;
+  canMove: boolean;
+  canCancel: boolean;
+  canRebook: boolean;
+  /** Until when it can be changed, or why it can't. Null once it's over. */
+  terms: string | null;
+};
+
+type Words = Pick<BookingSummary, "title" | "text">;
+
+function waiting(salon: string, news: BookingNews): Words {
+  const title = news ? "Request sent" : "Waiting for the salon";
+  const what = news === "moved" ? "the new time" : "your appointment";
+  return { title, text: `${salon} still has to confirm ${what}. It's held for you until they answer.` };
+}
+
+function over({ status, endsAt, salon }: Booking, now: number): Words {
+  switch (status) {
+    case "cancelled":
+      return {
+        title: "This appointment is cancelled",
+        text: `${salon.name} can see that, and the time is free for somebody else.`,
+      };
+    case "no-show":
+      return {
+        title: "This appointment was missed",
+        text: `${salon.name} marked it that way. Contact them if that isn't right.`,
+      };
+    case "pending":
+      return {
+        title: "This request was never confirmed",
+        text: `Its time has passed and ${salon.name} didn't answer. Contact them, or pick another time.`,
+      };
+    case "confirmed":
+      if (now < Date.parse(endsAt)) {
+        return {
+          title: "This appointment has started",
+          text: `If you're running late, contact ${salon.name}.`,
+        };
+      }
+    // falls through
+    default:
+      return { title: "This appointment is over", text: `Thanks for visiting ${salon.name}.` };
+  }
+}
+
+/** Everything a booking's own page says and offers, given how things stand. */
+export function bookingSummary(
+  booking: Booking,
+  { now, news }: { now: number; news: BookingNews }
+): BookingSummary {
+  const { status, startsAt, canChange, changeDeadline, salon } = booking;
+  const upcoming = (status === "pending" || status === "confirmed") && Date.parse(startsAt) > now;
+  if (!upcoming) {
+    return {
+      ...over(booking, now),
+      upcoming,
+      canMove: false,
+      canCancel: false,
+      canRebook: salon.acceptingBookings,
+      terms: null,
+    };
+  }
+
+  const words: Words =
+    status === "pending"
+      ? waiting(salon.name, news)
+      : {
+          title: news === "moved" ? "Your appointment has moved" : "You're booked",
+          text: `${salon.name} is expecting you${news === "moved" ? " at the new time" : ""}.`,
+        };
+
+  const canMove = canChange && salon.acceptingBookings;
+  const deadline = Date.parse(changeDeadline);
+  const until =
+    status === "pending"
+      ? "it starts"
+      : `${formatDay(toZoned(deadline, salon.timeZone).date, "long")} at ${formatTime(deadline, salon.timeZone)}`;
+  let terms = `It's too close to the appointment to change it here. Contact ${salon.name} instead.`;
+  if (canMove) terms = `You can move or cancel it here until ${until}.`;
+  else if (canChange) terms = `You can cancel it here until ${until}. To move it, contact ${salon.name}.`;
+
+  return {
+    ...words,
+    upcoming,
+    canMove,
+    canCancel: canChange,
+    canRebook: false,
+    terms,
+  };
+}

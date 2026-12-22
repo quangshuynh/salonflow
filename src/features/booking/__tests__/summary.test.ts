@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+
+import { bookingSummary } from "@/features/booking/summary";
+import type { Booking } from "@/features/booking/types";
+
+const NOW = Date.parse("2026-06-16T20:00:00Z");
+
+const CONFIRMED: Booking = {
+  status: "confirmed",
+  startsAt: "2026-06-22T16:00:00.000Z",
+  endsAt: "2026-06-22T17:00:00.000Z",
+  price: 55,
+  contactName: "Grace",
+  service: { id: "srv-1", name: "Haircut" },
+  staff: { id: "stf-1", name: "Mai Tran" },
+  staffRequested: true,
+  changeDeadline: "2026-06-21T16:00:00.000Z",
+  canChange: true,
+  salon: {
+    slug: "glow-and-co",
+    name: "Glow & Co.",
+    brandColor: "emerald",
+    email: "hello@glow.example",
+    phone: "(555) 010-2000",
+    address: null,
+    timeZone: "America/Los_Angeles",
+    acceptingBookings: true,
+    changeNoticeMin: 1440,
+    maxAdvanceDays: 60,
+  },
+};
+const PENDING: Booking = { ...CONFIRMED, status: "pending" };
+const after = (booking: Booking) => Date.parse(booking.endsAt) + 60_000;
+
+describe("what someone reads about their booking", () => {
+  it("never calls a request booked while the salon hasn't answered", () => {
+    for (const news of [null, "booked", "moved"] as const) {
+      const { title, text } = bookingSummary(PENDING, { now: NOW, news });
+      expect(title).not.toMatch(/booked|confirmed$/i);
+      expect(text).toContain("Glow & Co.");
+      expect(text).toMatch(/held/);
+    }
+  });
+
+  it("says until when it can be changed, on the salon's clock", () => {
+    const summary = bookingSummary(CONFIRMED, { now: NOW, news: null });
+    expect(summary).toMatchObject({ title: "You're booked", canMove: true, canCancel: true });
+    expect(summary.terms).toBe(
+      "You can move or cancel it here until Sunday, June 21 at 9:00 AM."
+    );
+  });
+
+  it("names no deadline for a request, which can be withdrawn until it starts", () => {
+    const { terms } = bookingSummary(PENDING, { now: NOW, news: null });
+    expect(terms).toBe("You can move or cancel it here until it starts.");
+  });
+
+  it("sends people to the salon once it's too late to change it here", () => {
+    const late = { ...CONFIRMED, canChange: false };
+    const summary = bookingSummary(late, { now: NOW, news: null });
+    expect(summary).toMatchObject({ canMove: false, canCancel: false, upcoming: true });
+    expect(summary.terms).toMatch(/too close/);
+    expect(summary.terms).toContain("Contact Glow & Co.");
+  });
+
+  it("can still cancel, but not move, while the salon has paused booking", () => {
+    const paused = { ...CONFIRMED, salon: { ...CONFIRMED.salon, acceptingBookings: false } };
+    const summary = bookingSummary(paused, { now: NOW, news: null });
+    expect(summary).toMatchObject({ canMove: false, canCancel: true });
+    expect(summary.terms).toMatch(/^You can cancel it here until .* To move it, contact/);
+    expect(bookingSummary({ ...paused, status: "cancelled" }, { now: NOW, news: null }).canRebook).toBe(
+      false
+    );
+  });
+
+  it("offers another once this one is over, and nothing else", () => {
+    const over = [
+      { ...CONFIRMED, status: "completed" as const },
+      { ...CONFIRMED, status: "no-show" as const },
+      { ...CONFIRMED, status: "cancelled" as const },
+      CONFIRMED,
+      PENDING,
+    ];
+    for (const booking of over) {
+      const summary = bookingSummary(
+        { ...booking, canChange: false },
+        { now: after(booking), news: null }
+      );
+      expect(summary).toMatchObject({
+        canMove: false,
+        canCancel: false,
+        canRebook: true,
+        upcoming: false,
+        terms: null,
+      });
+      expect(summary.title).not.toBe("You're booked");
+    }
+  });
+
+  it("helps somebody who is running late, rather than telling them it's over", () => {
+    const { title, text } = bookingSummary(
+      { ...CONFIRMED, canChange: false },
+      { now: Date.parse(CONFIRMED.startsAt) + 10 * 60_000, news: null }
+    );
+    expect(title).toBe("This appointment has started");
+    expect(text).toContain("running late");
+  });
+
+  it("owns up when a request was never answered", () => {
+    const { title, text } = bookingSummary(
+      { ...PENDING, canChange: false },
+      { now: after(PENDING), news: null }
+    );
+    expect(title).toBe("This request was never confirmed");
+    expect(text).toContain("Glow & Co.");
+  });
+
+  it("treats a cancelled appointment as over, even though its time is still to come", () => {
+    const summary = bookingSummary(
+      { ...CONFIRMED, status: "cancelled", canChange: false },
+      { now: NOW, news: null }
+    );
+    expect(summary).toMatchObject({ upcoming: false, canRebook: true });
+    expect(summary.title).toMatch(/cancelled/);
+  });
+});
