@@ -25,8 +25,11 @@ const TABLES: [table: string, column: string, value: unknown][] = [
   ["business_closures", "reason", "Taken over"],
   ["staff_time_off", "reason", "Taken over"],
 ];
-/** Written by the database itself, so nobody changes it from outside. */
-const HISTORY = "appointment_events";
+/** Written by the database itself, so nobody changes them from outside. */
+const RECORDS: [table: string, column: string, value: unknown][] = [
+  ["appointment_events", "actor", "customer"],
+  ["notifications", "status", "sent"],
+];
 const DENIED = "42501";
 
 let owners: Owner[];
@@ -54,14 +57,14 @@ beforeAll(async () => {
   owners = await everyOwner();
   await Promise.all(
     owners.map(async (owner) => {
-      const tables = [...TABLES.map(([name]) => name), HISTORY];
+      const tables = [...TABLES, ...RECORDS].map(([name]) => name);
       const rows = await Promise.all(tables.map((table) => readAll(owner.client, table)));
       seen.set(owner, new Map(tables.map((table, index) => [table, rows[index]])));
     })
   );
 });
 
-describe.each([...TABLES.map(([table]) => table), HISTORY])("%s", (table) => {
+describe.each([...TABLES, ...RECORDS])("%s", (table) => {
   it("shows every owner their own rows, and only those", () => {
     for (const owner of owners) {
       const rows = rowsOf(owner, table);
@@ -128,13 +131,13 @@ describe.each(TABLES)("changing another salon's %s", (table, column, value) => {
   });
 });
 
-it("doesn't let anyone rewrite what happened to an appointment, their own included", async () => {
+it.each(RECORDS)("lets nobody rewrite their own %s either", async (table, column, value) => {
   const [owner] = owners;
-  const [event] = rowsOf(owner, HISTORY);
+  const [row] = rowsOf(owner, table);
   const attempts = await Promise.all([
-    owner.client.from(HISTORY).update({ actor: "customer" }).eq("id", event.id),
-    owner.client.from(HISTORY).delete().eq("id", event.id),
-    owner.client.from(HISTORY).insert({ ...event, id: undefined }),
+    owner.client.from(table).update({ [column]: value }).eq("id", row.id),
+    owner.client.from(table).delete().eq("id", row.id),
+    owner.client.from(table).insert({ ...row, id: undefined }),
   ]);
   expect(attempts.map(({ error }) => error?.code)).toEqual([DENIED, DENIED, DENIED]);
 });

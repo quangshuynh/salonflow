@@ -73,7 +73,8 @@ insert into test.matrix (tbl, col, readable, writable) values
   ('staff_breaks', 'ends_min', true, true),
   ('business_closures', 'reason', true, true),
   ('staff_time_off', 'reason', true, true),
-  ('appointment_events', 'actor', true, false);
+  ('appointment_events', 'actor', true, false),
+  ('notifications', 'problem', true, false);
 grant select on test.matrix to anon, authenticated;
 
 -- Tables keyed by something other than business_id, covered by hand below.
@@ -93,7 +94,7 @@ insert into profiles (id, business_id, full_name) values
 do $$
 declare
   biz uuid;
-  c uuid; s uuid; v uuid;
+  c uuid; s uuid; v uuid; a uuid;
 begin
   foreach biz in array array['50000000-0000-4000-8000-0000000000b1',
                              '50000000-0000-4000-8000-0000000000b2']::uuid[] loop
@@ -109,7 +110,9 @@ begin
     insert into staff_time_off (business_id, staff_id, starts_at, ends_at)
       values (biz, s, '2026-07-01 00:00+00', '2026-07-02 00:00+00');
     insert into appointments (business_id, customer_id, staff_id, service_id, starts_at, ends_at)
-      values (biz, c, s, v, '2026-06-01 10:00+00', '2026-06-01 11:00+00');
+      values (biz, c, s, v, '2026-06-01 10:00+00', '2026-06-01 11:00+00') returning id into a;
+    insert into notifications (business_id, appointment_id, kind, starts_at)
+      values (biz, a, 'booked', '2026-06-01 10:00+00');
   end loop;
 end
 $$;
