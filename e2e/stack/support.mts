@@ -100,9 +100,21 @@ export class Town {
 
   /**
    * Makes requests to the database slow or fail for whoever is signed in on a
-   * page, and nobody else, until called again. See scripts/lib/unreliable-api.mjs.
+   * page, or for whoever has the link to a booking, and nobody else, until
+   * called again. See scripts/lib/unreliable-api.mjs.
    */
-  async trouble(page: Page, items: { path: string; delayMs?: number; fail?: boolean }[]) {
+  async trouble(
+    who: Page | { booking: string },
+    items: { path: string; delayMs?: number; fail?: boolean }[]
+  ) {
+    const known = "booking" in who ? who.booking.split("/").at(-1) : await this.sessionOn(who);
+    await fetch("http://127.0.0.1:3121/__trouble", {
+      method: "PUT",
+      body: JSON.stringify({ who: known, items }),
+    });
+  }
+
+  private async sessionOn(page: Page): Promise<string> {
     const cookies = await page.context().cookies();
     const kept = cookies
       .filter(({ name }) => /^sb-.+-auth-token(\.\d+)?$/.test(name))
@@ -112,10 +124,7 @@ export class Town {
     const { access_token } = JSON.parse(
       Buffer.from(kept.replace(/^base64-/, ""), "base64url").toString("utf8")
     );
-    await fetch("http://127.0.0.1:3121/__trouble", {
-      method: "PUT",
-      body: JSON.stringify({ session: sessionIn(access_token), items }),
-    });
+    return sessionIn(access_token)!;
   }
 
   /** What the public page shows of a salon, and of one of its services. */

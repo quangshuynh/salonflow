@@ -41,6 +41,19 @@ test("a booking that can't be saved keeps everything that was typed", async ({ p
   await expect(page.getByRole("dialog", { name: /New appointment/ })).toHaveCount(0);
 });
 
+test("a salon that can't be read at all can be read again", async ({ page, town }) => {
+  await town.signIn(page, "lumen");
+  await town.trouble(page, [{ path: "/rest/v1/profiles", fail: true }]);
+  await page.goto("/dashboard");
+  const problem = page.getByRole("main").getByRole("alert");
+  await expect(problem).toContainText("Couldn't load this page", { timeout: 15_000 });
+
+  await town.trouble(page, []);
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await expect(problem).toHaveCount(0);
+});
+
 /** Loading, failed, empty and there: four things that must never look like each other. */
 test("appointments that can't be read say so, and can be read again", async ({ page, town }) => {
   await town.signIn(page, "lumen");

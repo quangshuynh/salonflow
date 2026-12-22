@@ -112,6 +112,21 @@ test("free times that don't load can be asked for again", async ({ page, town })
   await expect(problemOn(page)).toHaveCount(0);
 });
 
+test("a booking that can't be read says so, and can be read again", async ({ page, town }) => {
+  const booking = await town.book("harbor", { service: "Haircut" });
+  const link = { booking: booking.page };
+  await town.trouble(link, [{ path: "/rpc/get_booking", fail: true }]);
+  await page.goto(booking.page);
+  await expect(problemOn(page)).toContainText("Nothing has been booked, moved or cancelled");
+  // Nothing about the inside of the system.
+  await expect(page.getByText(/unreachable|PGRST|503/i)).toHaveCount(0);
+
+  await town.trouble(link, []);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "You're booked" })).toBeVisible();
+  await expect(problemOn(page)).toHaveCount(0);
+});
+
 test("a salon that approves bookings says yes, and the customer sees it", async ({
   page,
   town,
