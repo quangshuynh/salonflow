@@ -12,6 +12,7 @@ import {
 } from "@/features/demo/changes";
 import { demoNow } from "@/features/demo/clock";
 import { buildDemoSalon, type DemoSalon } from "@/features/demo/dataset";
+import { privateCookie } from "@/lib/cookies";
 
 /**
  * The demo salon as one visitor sees it: the generated one, plus whatever
@@ -45,10 +46,7 @@ export async function recordDemoChange(change: DemoChange): Promise<boolean> {
   if (!encoded) return false;
 
   (await cookies()).set(COOKIE, encoded, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: (await headers()).get("x-forwarded-proto") === "https",
-    path: "/",
+    ...privateCookie(await headers()),
     maxAge: LIFETIME_S,
   });
   return true;

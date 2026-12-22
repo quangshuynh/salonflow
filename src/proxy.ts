@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 
 import { HOME, isForStrangers, needsSignIn } from "@/features/auth/paths";
 import { getSignedIn } from "@/features/auth/session";
+import { privateCookie } from "@/lib/cookies";
 import { getSupabaseEnv } from "@/lib/db/env";
 import { logFailure } from "@/lib/log";
 
@@ -25,6 +26,7 @@ export async function proxy(request: NextRequest) {
   let noStore: [name: string, value: string][] = [];
 
   const supabase = createServerClient(env.url, env.key, {
+    cookieOptions: privateCookie(request.headers),
     cookies: {
       getAll() {
         return request.cookies.getAll();
