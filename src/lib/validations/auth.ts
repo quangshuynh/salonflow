@@ -1,11 +1,14 @@
 import { z } from "zod";
 
 const email = z.email("Enter a valid email address");
+/** The most the auth service takes. It counts bytes: letters can be two, emoji four. */
+const MAX_PASSWORD_BYTES = 72;
 const newPassword = z
   .string()
   .min(8, "Use at least 8 characters")
-  // The most the auth service can take into account.
-  .max(72, "Use 72 characters or fewer");
+  .refine((typed) => new TextEncoder().encode(typed).length <= MAX_PASSWORD_BYTES, {
+    error: "That's too long. Use a shorter one",
+  });
 const fullName = z.string().trim().min(2, "Enter your name").max(80, "Name is too long");
 const businessName = z
   .string()

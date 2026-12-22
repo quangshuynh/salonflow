@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ZodType } from "zod";
 
 import { appointmentSchema } from "@/lib/validations/appointment";
+import { newPasswordSchema } from "@/lib/validations/auth";
 import { customerSchema } from "@/lib/validations/customer";
 import { closureSchema, timeOffSchema, weekSchema } from "@/lib/validations/schedule";
 import { serviceSchema } from "@/lib/validations/service";
@@ -47,6 +48,19 @@ describe("appointmentSchema", () => {
       "date",
       "time",
     ]);
+  });
+});
+
+describe("newPasswordSchema", () => {
+  it("refuses what the sign-in service would refuse", () => {
+    const refused = (password: string) => problems(newPasswordSchema, { password });
+    expect(refused("a".repeat(7))).toEqual(["password"]);
+    expect(refused("a".repeat(8))).toEqual([]);
+    expect(refused("a".repeat(72))).toEqual([]);
+    expect(refused("a".repeat(73))).toEqual(["password"]);
+    // It counts bytes, and these letters take two each.
+    expect(refused("é".repeat(36))).toEqual([]);
+    expect(refused("é".repeat(37))).toEqual(["password"]);
   });
 });
 
