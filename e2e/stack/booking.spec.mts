@@ -118,6 +118,28 @@ test("another choice after a lost answer isn't passed off as booked", async ({ p
   await expect(page.getByRole("link", { name: "Change time" })).toBeVisible();
 });
 
+test("a service taken off the menu meanwhile is given as the reason", async ({ page, town }) => {
+  const { url } = await bookable(town, "harbor", { service: "Balayage", daysAhead: 4 });
+  await page.goto(url);
+  await expect(page.locator("fieldset label").first()).toBeVisible();
+
+  const owner = await town.owner("harbor");
+  const offer = async (online_booking: boolean) => {
+    const { error } = await owner.from("services").update({ online_booking }).eq("name", "Balayage");
+    expect(error).toBeNull();
+  };
+  await offer(false);
+  try {
+    await page.getByRole("button", { name: "Later dates" }).click();
+    await expect(problemOn(page)).toHaveText("This service can't be booked online any more. Pick another one.");
+    await expect(page.getByRole("heading", { name: /What would you like done/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Haircut/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Balayage/ })).toHaveCount(0);
+  } finally {
+    await offer(true);
+  }
+});
+
 test("free times that don't load can be asked for again", async ({ page, town }) => {
   const { service } = await bookable(town, "harbor", { service: "Haircut", daysAhead: 3 });
   await page.route("**/availability?**", (route) => route.abort("internetdisconnected"), {

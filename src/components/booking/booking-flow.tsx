@@ -29,7 +29,12 @@ import {
   onDraftChange,
   saveContact,
 } from "@/features/booking/draft";
-import { settle, UNANSWERED, type BookingResult } from "@/features/booking/errors";
+import {
+  BOOKING_REFUSALS,
+  settle,
+  UNANSWERED,
+  type BookingResult,
+} from "@/features/booking/errors";
 import type { openingToday } from "@/features/booking/opening";
 import { bookingPath, managePath } from "@/features/booking/paths";
 import {
@@ -317,6 +322,13 @@ export function BookingFlow({
             startOn={lostDay}
             // Trying out times isn't a step, so Back doesn't replay them.
             onChange={(next) => stay("time", { startsAt: next })}
+            onGone={() => {
+              // The page's own answer drops it from the menu, or says that
+              // nothing here can be booked any more.
+              const reason = "service_unavailable";
+              setProblem({ ok: false, reason, message: BOOKING_REFUSALS[reason] });
+              router.refresh();
+            }}
             emptyText={staff ? `Nothing free with ${staff.name}` : "Nothing free"}
           >
             {(chosen) => (

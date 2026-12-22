@@ -133,6 +133,8 @@ export function RescheduleForm({
           maxAdvanceDays={salon.maxAdvanceDays}
           value={next}
           onChange={setNext}
+          // The page finds out why, and sends them where it says so.
+          onGone={() => router.refresh()}
           startOn={date(startsAt)}
           emptyText={person ? `Nothing free with ${person.name}` : "Nothing free"}
         >
@@ -176,7 +178,7 @@ export function RescheduleForm({
             { label: "For", value: service.name },
             {
               label: "With",
-              value: person?.name ?? (performers.length > 1 ? "Anyone available" : staff.name),
+              value: person?.name ?? (performers.length > 1 ? "Anyone available" : performers[0]?.name),
             },
             { label: "On", value: next && day(next) },
             { label: "At", value: next && formatTime(next, timeZone) },

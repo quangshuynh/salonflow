@@ -41,3 +41,23 @@ test("going back after booking leads to the booking, not to an empty form", asyn
   await page.getByRole("link", { name: /Classic Pedicure|Gel Manicure/ }).first().click();
   await expect(page.getByRole("heading", { name: /Who would you like|When suits you/ })).toBeVisible();
 });
+
+test("a page left open for days still knows what today is", async ({ page }) => {
+  await toTimes(page);
+  await expect(page.getByRole("radio", { name: /Wednesday, June 17, today/ })).toBeAttached();
+  // What the server says of the time once the weekend is over.
+  await page.route("**/book/glow-and-co?**", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const monday = Date.parse("2026-06-22T20:00:00Z");
+    await route.fulfill({ response, body: body.replaceAll(/"now":\d+/g, `"now":${monday}`) });
+  });
+  await page.evaluate(() => {
+    const later = Date.now() + 16 * 60_000;
+    Date.now = () => later;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.getByRole("radio", { name: /Monday, June 22, today/ })).toBeAttached();
+  // Last week's page of dates went with it.
+  await expect(page.getByText("June 22 – July 19, 2026")).toBeVisible();
+});

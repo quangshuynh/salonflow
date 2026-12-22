@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
 
 import { useAvailability } from "@/components/booking/use-availability";
@@ -32,6 +32,8 @@ type TimePickerProps = {
   /** The chosen start, as an instant. */
   value: string | null;
   onChange: (startsAt: string | null) => void;
+  /** Told when it turns out that this can't be booked at all any more. */
+  onGone: () => void;
   /** Where to open when nothing is chosen, rather than the first free day. */
   startOn?: LocalDate;
   /** Said when a stretch has nothing: "Nothing free with Mai". */
@@ -52,6 +54,7 @@ export function TimePicker({
   maxAdvanceDays,
   value,
   onChange,
+  onGone,
   startOn,
   emptyText,
   children,
@@ -60,11 +63,17 @@ export function TimePicker({
   const grid = useRef<HTMLDivElement>(null);
   const pages = pickerPages(today, maxAdvanceDays);
   const chosenOn = value ? toZoned(Date.parse(value), timeZone).date : (startOn ?? null);
-  const [from, setFrom] = useState(() => pageContaining(pages, chosenOn ?? today));
+  const [shown, setShown] = useState<LocalDate>(chosenOn ?? today);
   const [picked, setPicked] = useState<LocalDate | null>(chosenOn);
+  // The pages move on with the week, on a screen that is left open.
+  const from = pageContaining(pages, shown);
 
   const url = `${endpoint}?${new URLSearchParams({ ...query, from })}`;
-  const { availability, loading, failed, reload } = useAvailability(url);
+  const { availability, loading, failed, gone, reload } = useAvailability(url, today);
+  const tell = useEffectEvent(onGone);
+  useEffect(() => {
+    if (gone) tell();
+  }, [gone]);
   const days = availability?.days ?? [];
   const isOpen = (date: LocalDate | null) =>
     days.some((day) => day.date === date && day.status === "open");
@@ -74,7 +83,7 @@ export function TimePicker({
 
   const at = pages.indexOf(from);
   const turnTo = (page: LocalDate) => {
-    setFrom(page);
+    setShown(page);
     setPicked(null);
     onChange(null);
   };
@@ -125,7 +134,12 @@ export function TimePicker({
           </div>
         </div>
 
-        {failed ? (
+        {gone ? (
+          <div className="rounded-xl border px-5 py-8 text-center">
+            <p className="font-medium">This can&apos;t be booked online right now</p>
+            <p className="mt-1 text-sm text-muted-foreground">Contact the salon instead.</p>
+          </div>
+        ) : failed ? (
           <div role="alert" className="rounded-xl border px-5 py-8 text-center">
             <p className="font-medium">Couldn&apos;t load free times</p>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
@@ -168,6 +182,7 @@ export function TimePicker({
                       item={item}
                       name={`${id}-day`}
                       today={today}
+                      personal={Boolean(query.staff)}
                       showMonth={index === 0 || item.date.endsWith("-01")}
                       checked={item.date === day}
                       onPick={() => pick(item.date)}
@@ -183,7 +198,7 @@ export function TimePicker({
         </p>
       </div>
 
-      {!failed && !loading && day === null && (
+      {!failed && !gone && !loading && day === null && (
         <div className="rounded-xl border px-5 py-8 text-center">
           <p className="font-medium">{emptyText} on these dates</p>
           {availability?.nextOpening ? (
@@ -192,7 +207,7 @@ export function TimePicker({
               className="mt-4 h-11 px-5"
               onClick={() => {
                 const next = availability.nextOpening!;
-                setFrom(pageContaining(pages, next));
+                setShown(next);
                 setPicked(next);
               }}
             >
@@ -251,17 +266,19 @@ export function TimePicker({
   );
 }
 
-const WHY: Record<BookableDay["status"], string> = {
-  open: "",
-  full: "fully booked",
-  closed: "closed",
-  "out-of-range": "can't be booked online",
-};
+/** Why a day has nothing to pick. It may be about one person or everybody. */
+function whyNot({ status, reason }: BookableDay, personal: boolean): string {
+  if (status === "out-of-range") return "can't be booked online";
+  if (status === "full") return "no times left";
+  if (reason) return `closed (${reason})`;
+  return personal ? "not working" : "closed";
+}
 
 function DayCell({
-  item: { date, status, reason, times },
+  item,
   name,
   today,
+  personal,
   showMonth,
   checked,
   onPick,
@@ -269,14 +286,15 @@ function DayCell({
   item: BookableDay;
   name: string;
   today: LocalDate;
+  /** Whether these are the days of one person, rather than the salon's. */
+  personal: boolean;
   showMonth: boolean;
   checked: boolean;
   onPick: () => void;
 }) {
+  const { date, status, times } = item;
   const open = status === "open";
-  const state = open
-    ? countOf(times.length, "time")
-    : `${WHY[status]}${reason ? ` (${reason})` : ""}`;
+  const state = open ? countOf(times.length, "time") : whyNot(item, personal);
   const [, month, number] = formatDay(date).split(/,? /);
   return (
     <label
