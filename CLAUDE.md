@@ -4,13 +4,15 @@
 
 SalonFlow is a salon-management SaaS application built with Next.js and TypeScript.
 
-It includes scheduling, customers, staff, services, reporting, a marketing site, and a realistic demo experience.
+It includes scheduling, public online booking, customers, staff, services, reporting, a marketing site, and a realistic demo experience.
 
-Authenticated Supabase persistence exists. Customers and Appointments are the proven vertical slices: real auth, tenant resolution from trusted state, persistent CRUD, and tenant isolation enforced by PostgreSQL RLS. The other domains share the same schema, policies, and conventions but have not been verified to the same standard.
+Authenticated Supabase persistence is proven for every domain: real auth, tenant resolution from trusted state, persistent CRUD, and tenant isolation enforced by PostgreSQL RLS, tested at the database, the API and the app.
 
-Migration `0003` additionally makes appointment references tenant-scoped, so a cross-tenant link is rejected by a foreign key even for a caller RLS does not constrain.
+Migration `0003` additionally makes appointment references tenant-scoped, so a cross-tenant link is rejected by a foreign key even for a caller RLS does not constrain. Later tables follow the same pattern.
 
-The ongoing milestone is raising the remaining domains to that standard, one at a time.
+Customers book without an account through six database functions, which are security boundaries of their own. Read `docs/scheduling.md` before changing them, availability, or appointments.
+
+What exists and what doesn't is in `docs/audit.md`; what comes next is in `docs/roadmap.md`.
 
 ## Current Priority
 
@@ -23,7 +25,7 @@ Prioritize:
 5. meaningful tests for persistence and tenant isolation
 6. preserving demo mode
 
-Do not expand product scope before the persistence path is proven.
+Do not expand product scope at the expense of any of these.
 
 Inspect the code before assuming a domain is or is not migrated.
 
@@ -94,7 +96,14 @@ npm run lint
 npm test
 npm run build
 npm run test:db
+npm run test:integration
+npm run test:e2e
+npm run test:stack
+npm run test:e2e:stack
 ```
+
+What each proves and needs is in the README. The browser suites build into
+`.next`, so run one at a time.
 
 `npm run test:db` runs the SQL suites in `supabase/tests/` against a real
 PostgreSQL (throwaway Docker container, or `DATABASE_URL`). Tenant isolation is
@@ -121,7 +130,7 @@ demo-mode regression protection
 
 The repository uses:
 
-`main <- dev <- feature/*`
+`main <- feature/*`
 
 Keep changes scoped enough for focused review.
 
