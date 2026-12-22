@@ -1,0 +1,7 @@
+# What the Supabase CLI keeps about the local stack
+.branches
+.temp
+.env*
+
+# Made-up salons and their one-off passwords, written by scripts/local-stack.mjs
+local-salons.json
