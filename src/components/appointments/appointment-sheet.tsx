@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CalendarClock, Mail, Phone, RotateCcw } from "lucide-react";
 
@@ -95,6 +95,14 @@ function Appointment({
     };
   }, [id]);
 
+  // The button that changed the status went with the old one, so carry on
+  // from the new status, once it's there to be read out.
+  const status = useRef<HTMLParagraphElement>(null);
+  const [changes, setChanges] = useState(0);
+  useEffect(() => {
+    if (changes > 0) status.current?.focus();
+  }, [changes]);
+
   const appointment = details.appointment ?? known;
   if (!appointment) {
     return (
@@ -141,8 +149,16 @@ function Appointment({
 
   return (
     <>
-      <Summary appointment={appointment} />
-      <Actions appointment={appointment} onChanged={load} onMove={() => setMoving(true)} />
+      <Summary appointment={appointment} statusRef={status} />
+      <Actions
+        appointment={appointment}
+        statusRef={status}
+        onAnswer={async (accepted) => {
+          await load();
+          if (accepted) setChanges((count) => count + 1);
+        }}
+        onMove={() => setMoving(true)}
+      />
       <Notes key={appointment.staffNote} appointment={appointment} onSaved={load} />
       <section aria-labelledby="appointment-history" className="flex flex-col gap-3 border-t p-4">
         <h3 id="appointment-history" className="font-medium">
@@ -176,7 +192,13 @@ function RetryButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Summary({ appointment }: { appointment: AppointmentWithRelations }) {
+function Summary({
+  appointment,
+  statusRef,
+}: {
+  appointment: AppointmentWithRelations;
+  statusRef: React.RefObject<HTMLParagraphElement | null>;
+}) {
   const timeZone = useTimeZone();
   const { customer, service, staff, startsAt, endsAt, price } = appointment;
   const { date } = toZoned(Date.parse(startsAt), timeZone);
@@ -191,7 +213,9 @@ function Summary({ appointment }: { appointment: AppointmentWithRelations }) {
   return (
     <SheetHeader className="gap-4">
       <div className="flex flex-col items-start gap-2 pr-10">
-        <StatusBadge status={appointment.status} />
+        <p ref={statusRef} tabIndex={-1} className="outline-none">
+          <StatusBadge status={appointment.status} />
+        </p>
         <SheetTitle className="text-xl font-semibold tracking-tight">
           <Link
             href={`/customers/${customer.id}`}
@@ -262,11 +286,14 @@ function nextSteps(status: AppointmentStatus, dayHasCome: boolean): StatusAction
 
 function Actions({
   appointment,
-  onChanged,
+  statusRef,
+  onAnswer,
   onMove,
 }: {
   appointment: AppointmentWithRelations;
-  onChanged: () => Promise<void>;
+  statusRef: React.RefObject<HTMLParagraphElement | null>;
+  /** The change was made, or refused because it has moved on meanwhile. */
+  onAnswer: (accepted: boolean) => Promise<void>;
   onMove: () => void;
 }) {
   const timeZone = useTimeZone();
@@ -286,7 +313,7 @@ function Actions({
     startTransition(async () => {
       const result = await attempt(updateAppointmentStatus(appointment.id, next));
       if (result.error) setError({ message: result.error });
-      await onChanged();
+      await onAnswer(!result.error);
     });
   }
 
@@ -323,9 +350,10 @@ function Actions({
         description="The time opens up for someone else. The appointment stays in their history."
         confirmLabel={ending}
         dismissLabel="Keep it"
+        focusAfter={statusRef}
         onConfirm={async () => {
           const result = await updateAppointmentStatus(appointment.id, "cancelled");
-          await onChanged();
+          await onAnswer(!result.error);
           return result;
         }}
       />

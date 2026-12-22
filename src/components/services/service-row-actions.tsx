@@ -80,7 +80,11 @@ export function ServiceRowActions({
         title={`Delete ${name}?`}
         description="This is for something added by mistake. A service that has been booked can't be deleted; take it off the menu instead."
         confirmLabel="Delete service"
-        onConfirm={() => deleteService(id)}
+        onConfirm={async () => {
+          const result = await deleteService(id);
+          if (!result.error) toast.add({ title: `Deleted ${name}` });
+          return result;
+        }}
       />
     </>
   );

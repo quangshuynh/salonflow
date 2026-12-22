@@ -47,7 +47,7 @@ export default async function DashboardPage() {
       </PageHeader>
 
       <SetupChecklist steps={setupSteps({ settings, hours, ...options })} />
-      {today.requests.length > 0 && <RequestList requests={today.requests} />}
+      <RequestList requests={today.requests} />
 
       <Figures
         items={[

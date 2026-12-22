@@ -91,7 +91,11 @@ export function StaffActions({
         title={`Delete ${name}?`}
         description="This is for somebody added by mistake. Anyone with appointments can't be deleted; mark them as no longer working here instead."
         confirmLabel="Delete"
-        onConfirm={() => deleteStaff(id)}
+        onConfirm={async () => {
+          const result = await deleteStaff(id);
+          if (!result.error) toast.add({ title: `Deleted ${name}` });
+          return result;
+        }}
       />
     </>
   );

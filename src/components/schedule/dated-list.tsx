@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { X } from "lucide-react";
 
 import { FormError } from "@/components/shared/form-error";
@@ -23,6 +23,7 @@ export function DatedList({
   onRemove: (id: string) => Promise<{ error?: string }>;
 }) {
   const toast = useToast();
+  const list = useRef<HTMLDivElement>(null);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<{ message: string } | null>(null);
 
@@ -30,17 +31,20 @@ export function DatedList({
     setError(null);
     startTransition(async () => {
       const result = await attempt(onRemove(id));
-      if (result.error) setError({ message: result.error });
-      else toast.add({ title: removedLabel, description: when });
+      if (result.error) {
+        setError({ message: result.error });
+        return;
+      }
+      toast.add({ title: removedLabel, description: when });
+      // The row goes, and the button that was pressed with it.
+      list.current?.focus();
     });
   }
 
-  if (entries.length === 0) {
-    return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
-  }
   return (
-    <div className="flex flex-col gap-2">
-      <ul className="divide-y rounded-xl border">
+    <div ref={list} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+      {entries.length === 0 && <p className="text-sm text-muted-foreground">{emptyLabel}</p>}
+      <ul className="divide-y rounded-xl border empty:hidden">
         {entries.map((entry) => (
           <li key={entry.id} className="flex items-center gap-3 py-2 pr-2 pl-4 text-sm">
             <span className="min-w-0 flex-1">

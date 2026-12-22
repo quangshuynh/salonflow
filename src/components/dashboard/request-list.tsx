@@ -10,37 +10,48 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { updateAppointmentStatus } from "@/features/appointments/actions";
 import { attempt } from "@/lib/attempt";
-import { formatDay, formatTime } from "@/lib/format";
+import { countOf, formatDay, formatTime } from "@/lib/format";
 import { toZoned } from "@/lib/time";
 import type { AppointmentWithRelations } from "@/types";
 
 /** Bookings made online that the salon still has to say yes or no to. */
 export function RequestList({ requests }: { requests: AppointmentWithRelations[] }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  // Answering the last one leaves a line saying so, where focus can go.
+  const [answered, setAnswered] = useState(false);
+  if (requests.length === 0 && !answered) return null;
+
   return (
     <section aria-labelledby="requests" className="flex flex-col gap-2">
       <h2 id="requests" ref={heading} tabIndex={-1} className="font-medium outline-none">
-        {requests.length === 1 ? "1 request to answer" : `${requests.length} requests to answer`}
+        {requests.length === 0
+          ? "Every request is answered"
+          : `${countOf(requests.length, "request")} to answer`}
       </h2>
-      <ul className="divide-y divide-amber-600/20 rounded-xl border border-amber-600/40 bg-amber-50 dark:divide-amber-300/15 dark:border-amber-300/25 dark:bg-amber-950/25">
-        {requests.map((request) => (
-          <Request
-            key={request.id}
-            request={request}
-            // The row is about to go, and the button that had focus with it.
-            onAnswered={() => heading.current?.focus()}
-          />
-        ))}
-      </ul>
+      {requests.length > 0 && (
+        <ul className="divide-y divide-amber-600/20 rounded-xl border border-amber-600/40 bg-amber-50 dark:divide-amber-300/15 dark:border-amber-300/25 dark:bg-amber-950/25">
+          {requests.map((request) => (
+            <Request
+              key={request.id}
+              request={request}
+              headingRef={heading}
+              onAnswered={() => setAnswered(true)}
+            />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
 function Request({
   request,
+  headingRef,
   onAnswered,
 }: {
   request: AppointmentWithRelations;
+  /** Where focus goes: the row is about to leave, and its buttons with it. */
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
   onAnswered: () => void;
 }) {
   const timeZone = useTimeZone();
@@ -64,6 +75,7 @@ function Request({
       }
       toast.add({ title: `Confirmed ${customer.name}`, description: when });
       onAnswered();
+      headingRef.current?.focus();
     });
   }
 
@@ -106,9 +118,13 @@ function Request({
         description="The time opens up for someone else, and their booking page will say it was cancelled."
         confirmLabel="Decline"
         dismissLabel="Keep it"
+        focusAfter={headingRef}
         onConfirm={async () => {
           const result = await updateAppointmentStatus(id, "cancelled");
-          if (!result.error) toast.add({ title: `Declined ${customer.name}`, description: when });
+          if (!result.error) {
+            toast.add({ title: `Declined ${customer.name}`, description: when });
+            onAnswered();
+          }
           return result;
         }}
       />
