@@ -1,6 +1,6 @@
 import type { Booking } from "@/features/booking/types";
-import { formatDay, formatTime, sentence } from "@/lib/format";
-import { toZoned } from "@/lib/time";
+import { formatDay, formatTime, formatWait, sentence } from "@/lib/format";
+import { MINUTE_MS, toZoned } from "@/lib/time";
 
 /**
  * What has just happened, when that is why somebody is looking. "earlier" is
@@ -97,6 +97,15 @@ function over({ status, endsAt, cancellation, salon }: Booking, now: number): Wo
         text: sentence(`Thanks for visiting ${salon.name}`),
       };
   }
+}
+
+/** What people can count on before they book, given when it would be. */
+export function promisedChanges(startsAt: string, changeNoticeMin: number, now: number): string {
+  if (changeNoticeMin === 0) return "You can move or cancel it online until it starts.";
+  const notice = formatWait(changeNoticeMin);
+  return now <= Date.parse(startsAt) - changeNoticeMin * MINUTE_MS
+    ? `You can move or cancel it online until ${notice} before. After that, contact the salon.`
+    : `It's less than ${notice} away, so once it's confirmed it can't be moved or cancelled online. Contact the salon for that.`;
 }
 
 /** Everything a booking's own page says and offers, given how things stand. */

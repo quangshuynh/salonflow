@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bookingSummary } from "@/features/booking/summary";
+import { bookingSummary, promisedChanges } from "@/features/booking/summary";
 import type { Booking } from "@/features/booking/types";
 
 const NOW = Date.parse("2026-06-16T20:00:00Z");
@@ -195,5 +195,25 @@ describe("what someone reads about their booking", () => {
     const summary = bookingSummary(CANCELLED, { now: NOW, news: null });
     expect(summary).toMatchObject({ upcoming: false, canRebook: true });
     expect(summary.title).toMatch(/cancelled/);
+  });
+});
+
+describe("what someone is promised before they book", () => {
+  const HOUR = 3_600_000;
+  const promised = (hoursAhead: number, changeNoticeMin = 1440) =>
+    promisedChanges(new Date(NOW + hoursAhead * HOUR).toISOString(), changeNoticeMin, NOW);
+
+  it("names the deadline while it is still to come", () => {
+    expect(promised(72)).toMatch(/You can move or cancel it online until 24 hours before/);
+  });
+
+  it("promises no changes that will be refused", () => {
+    expect(promised(5)).toMatch(/can't be moved or cancelled online/);
+    expect(promised(5)).toMatch(/24 hours/);
+    expect(promised(5)).toMatch(/contact the salon/i);
+  });
+
+  it("lets people change their minds until it starts, where the salon does", () => {
+    expect(promised(1, 0)).toBe("You can move or cancel it online until it starts.");
   });
 });

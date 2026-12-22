@@ -42,6 +42,21 @@ test("going back after booking leads to the booking, not to an empty form", asyn
   await expect(page.getByRole("heading", { name: /Who would you like|When suits you/ })).toBeVisible();
 });
 
+test("nobody is promised changes that will be refused", async ({ page }) => {
+  await toTimes(page);
+  await page.locator("fieldset label").first().click();
+  await toReview(page);
+  // This afternoon, at a salon that wants a day's notice.
+  await expect(page.getByText(/so once it's confirmed it can't be moved or cancelled online/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("radio", { name: /^Friday, June 26/ }).check({ force: true });
+  await page.locator("fieldset label").first().click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("You can move or cancel it online until 24 hours before.")).toBeVisible();
+});
+
 test("a page left open for days still knows what today is", async ({ page }) => {
   await toTimes(page);
   await expect(page.getByRole("radio", { name: /Wednesday, June 17, today/ })).toBeAttached();

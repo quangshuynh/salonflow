@@ -45,8 +45,9 @@ import {
   type BookingStep,
   type Selection,
 } from "@/features/booking/selection";
+import { promisedChanges } from "@/features/booking/summary";
 import type { BookableService, SalonPage } from "@/features/booking/types";
-import { formatDay, formatDuration, formatMoney, formatTime, formatWait } from "@/lib/format";
+import { formatDay, formatDuration, formatMoney, formatTime } from "@/lib/format";
 import { MINUTE_MS, todayIn, toZoned, type LocalDate } from "@/lib/time";
 import { bookingContactSchema } from "@/lib/validations/booking";
 
@@ -386,7 +387,7 @@ export function BookingFlow({
                 </p>
               )}
             </section>
-            <Terms salon={salon} startsAt={startsAt} />
+            <Terms salon={salon} startsAt={startsAt} now={now} />
             <StepActions>
               <Button size="touch" disabled={pending} onClick={book}>
                 {salon.autoConfirm
@@ -448,18 +449,14 @@ function JustBooked({
 }
 
 /** What they are agreeing to, before they agree to it. */
-function Terms({ salon, startsAt }: { salon: SalonPage; startsAt: string }) {
+function Terms({ salon, startsAt, now }: { salon: SalonPage; startsAt: string; now: number }) {
   const { name, autoConfirm, changeNoticeMin } = salon;
   return (
     <div className="flex flex-col gap-1.5 text-sm text-pretty text-muted-foreground">
       {!autoConfirm && (
         <p>{name} confirms each request itself. The time is held for you until they answer.</p>
       )}
-      <p>
-        {changeNoticeMin > 0
-          ? `You can move or cancel it online until ${formatWait(changeNoticeMin)} before. After that, contact the salon.`
-          : "You can move or cancel it online until it starts."}
-      </p>
+      <p>{promisedChanges(startsAt, changeNoticeMin, now)}</p>
       <p>You pay at the salon.</p>
       <ZoneNote timeZone={salon.timeZone} at={startsAt} />
     </div>
