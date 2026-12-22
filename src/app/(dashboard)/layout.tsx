@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppointmentDesk } from "@/components/appointments/appointment-desk";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { ClosingNotice } from "@/components/layout/closing-notice";
+import { SignedInElsewhere } from "@/components/layout/signed-in-elsewhere";
 import { SiteHeader, type HeaderUser } from "@/components/layout/site-header";
 import { SalonClockProvider } from "@/components/shared/salon-clock";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -17,7 +18,7 @@ import { createClient } from "@/lib/db/server";
 import { formatDate } from "@/lib/format";
 
 /** Who is signed in; sends anyone who isn't ready to use the app elsewhere. */
-async function getUser(): Promise<HeaderUser> {
+async function getUser(): Promise<HeaderUser & { id: string }> {
   const supabase = await createClient();
   const user = await getSignedIn(supabase);
   if (!user) redirect("/login");
@@ -32,6 +33,7 @@ async function getUser(): Promise<HeaderUser> {
   if (!profile) redirect("/onboarding");
 
   return {
+    id: user.id,
     email: user.email ?? "",
     name: profile.full_name ?? user.email ?? "Account",
   };
@@ -77,6 +79,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             </SidebarInset>
           </SidebarProvider>
         </AppointmentDesk>
+        {user && <SignedInElsewhere user={user.id} />}
       </ToastProvider>
     </SalonClockProvider>
   );

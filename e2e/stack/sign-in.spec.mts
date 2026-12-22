@@ -195,6 +195,49 @@ test("trouble with the sign-in service signs nobody out", async ({ page, town })
   await expect(page).toHaveURL(/\/login/);
 });
 
+/** Tabs share who is signed in, so a page can outlast the salon it is about. */
+test.describe("two tabs", () => {
+  test("a page left open can't be saved into another salon", async ({ page, town }) => {
+    await town.signIn(page, "harbor");
+    await page.goto("/settings");
+    await page.getByLabel("Name", { exact: true }).fill("Harbor & Vine, renamed");
+
+    const other = await page.context().newPage();
+    await other.goto("/dashboard");
+    await signOut(other);
+    await town.signIn(other, "northside");
+
+    const cover = page.getByRole("dialog", { name: "Another salon is signed in" });
+    await expect(cover).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    await expect(cover).toBeVisible();
+    await cover.getByRole("button", { name: "Go to that salon" }).click();
+    await expect(page.getByRole("link", { name: /Northside Barbers/ })).toBeVisible();
+    await expect(cover).toHaveCount(0);
+  });
+
+  test("what was being typed survives signing out and in again", async ({ page, town }) => {
+    await town.signIn(page, "harbor");
+    await page.goto("/settings");
+    const name = page.getByLabel("Name", { exact: true });
+    await name.fill("Harbor & Vine, renamed");
+
+    const other = await page.context().newPage();
+    await other.goto("/dashboard");
+    await signOut(other);
+    const cover = page.getByRole("dialog", { name: "You're signed out" });
+    await expect(cover).toBeVisible();
+
+    const opened = page.waitForEvent("popup");
+    await cover.getByRole("link", { name: /Sign in/ }).click();
+    const { email, password } = town.salon("harbor");
+    await signIn(await opened, { email, password });
+    await expect(cover).toHaveCount(0);
+    await expect(name).toHaveValue("Harbor & Vine, renamed");
+  });
+});
+
 test.describe("sent before the page is ready", () => {
   test.use({ javaScriptEnabled: false });
 
