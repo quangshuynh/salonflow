@@ -6,7 +6,13 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
-const { getToday } = await import("@/features/analytics/queries");
+vi.mock("@/features/demo/store", async (original) => {
+  const store = await original<typeof import("@/features/demo/store")>();
+  return { ...store, getDemo: vi.fn(store.getDemo) };
+});
+
+const { getReport, getToday } = await import("@/features/analytics/queries");
+const { getDemo } = await import("@/features/demo/store");
 
 /** A Wednesday, 1 PM in the demo salon. */
 const NOW = Date.parse("2026-06-17T20:00:00Z");
@@ -17,6 +23,7 @@ beforeEach(() => {
   vi.stubEnv("SALONFLOW_DEMO_CLOCK", "");
 });
 afterEach(() => {
+  vi.mocked(getDemo).mockReset();
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -43,5 +50,27 @@ describe("getToday", () => {
   it("counts a week of new customers from the start of the salon's day", async () => {
     const { newCustomers } = await getToday();
     expect(newCustomers).toBeGreaterThan(0);
+  });
+});
+
+describe("getReport", () => {
+  it("compares with the stretch before, when the salon goes back that far", async () => {
+    for (const days of [7, 28, 91] as const) {
+      expect((await getReport(days)).previous?.completed).toBeGreaterThan(0);
+    }
+  });
+
+  it("doesn't call a salon's first weeks growth", async () => {
+    // Open for five weeks, so the four before the last four hold only one.
+    const demo = await getDemo();
+    const opened = new Date(NOW - 35 * 86_400_000).toISOString();
+    vi.mocked(getDemo).mockResolvedValue({
+      ...demo,
+      appointments: demo.appointments.filter(({ startsAt }) => startsAt >= opened),
+    });
+    const { totals, previous } = await getReport(28);
+    expect(totals.completed).toBeGreaterThan(0);
+    expect(previous).toBeNull();
+    expect((await getReport(7)).previous).not.toBeNull();
   });
 });

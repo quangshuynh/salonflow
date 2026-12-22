@@ -79,6 +79,22 @@ export const getAppointmentsBetween = cache(async function getAppointmentsBetwee
   return rows.map(mapAppointmentWithRelations);
 });
 
+/** Whether the salon's records go back further than this. */
+export async function hasAppointmentsBefore(instant: number): Promise<boolean> {
+  const start = new Date(instant).toISOString();
+  if (!getSupabaseEnv()) {
+    return (await getDemo()).appointments.some(({ startsAt }) => startsAt < start);
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("appointments")
+    .select("id")
+    .lt("starts_at", start)
+    .limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+
 /** One appointment, or null if there isn't one the caller may see. */
 export async function getAppointment(id: string): Promise<AppointmentWithRelations | null> {
   if (!getSupabaseEnv()) {

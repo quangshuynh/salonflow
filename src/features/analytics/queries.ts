@@ -14,6 +14,7 @@ import {
   getCalendar,
   getOpenRequests,
   getTodaysAppointments,
+  hasAppointmentsBefore,
 } from "@/features/appointments/queries";
 import { countCustomersSince } from "@/features/customers/queries";
 import { getSalonSchedule } from "@/features/scheduling/queries";
@@ -64,7 +65,8 @@ export async function getReport(
   const { from, start, end, previousFrom, previousTo, previousStart, previousEnd } =
     reportPeriod(now, days, timeZone);
 
-  const [appointments, team, schedule] = await Promise.all([
+  const [comparable, appointments, team, schedule] = await Promise.all([
+    hasAppointmentsBefore(previousStart),
     getAppointmentsBetween(previousStart, end),
     getStaff(),
     getSalonSchedule(start, end),
@@ -77,7 +79,8 @@ export async function getReport(
 
   const report = buildReport({
     current: startingIn(start, end),
-    previous: startingIn(previousStart, previousEnd),
+    // Next to a stretch the salon wasn't there for all of, anything is growth.
+    previous: comparable ? startingIn(previousStart, previousEnd) : [],
     from,
     days,
     timeZone,

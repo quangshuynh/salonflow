@@ -60,7 +60,7 @@ export type Report = {
   from: LocalDate;
   to: LocalDate;
   totals: Totals;
-  /** The same number of days before, or null if nothing happened then. */
+  /** The same number of days before, or null if there is nothing to compare with. */
   previous: Totals | null;
   daily: DailyPerformance[];
   services: ServicePerformance[];
