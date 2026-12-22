@@ -151,6 +151,36 @@ select test.ok(get_booking_schedule('paused-salon', :'CUT', test.la(7, '00:00'):
 select test.ok(get_booking_schedule('public-salon', :'HIDDEN', test.la(7, '00:00')::date, 7) is null,
   'schedule: not available for a service that is not on the page');
 
+-- The app works out times with its own copy of the world's clock rules.
+select test.eq(
+  get_booking_schedule('public-salon', :'CUT', test.la(7, '00:00')::date, 2) -> 'noons',
+  to_jsonb(array[test.la(7, '12:00'), test.la(8, '12:00')]),
+  'schedule: says when it takes noon to be, so that a difference shows');
+select test.eq(
+  jsonb_array_length(get_booking_schedule('public-salon', :'CUT', test.la(59, '00:00')::date, 7) -> 'noons'),
+  2, 'schedule: and stops at the last day that can be booked');
+
+-- How busy somebody was last year is nobody's business, however it is asked.
+reset role;
+insert into appointments (business_id, customer_id, staff_id, service_id, starts_at, ends_at, status)
+select :'SALON', :'NADIA', :'ANA', :'CUT', test.la(d, '10:00'), test.la(d, '11:00'), 'confirmed'
+  from unnest(array[-40, 100]) d;
+set role anon;
+create function pg_temp.seen(service uuid, day date) returns bigint language sql as $$
+  select count(*)
+    from jsonb_array_elements(public.get_booking_schedule('public-salon', service, day, 62) -> 'staff') s,
+         jsonb_array_elements(s -> 'busy') stretch
+   where (stretch ->> 0)::timestamptz not between test.la(-2, '00:00') and test.la(62, '00:00')
+$$;
+select test.eq(pg_temp.seen(:'CUT', null), 0::bigint, 'schedule: without a date, only what can be booked');
+select test.eq(pg_temp.seen(:'CUT', test.la(-41, '00:00')::date), 0::bigint, 'schedule: nothing of the past');
+select test.eq(pg_temp.seen(:'CUT', test.la(99, '00:00')::date), 0::bigint, 'schedule: nor of what is too far off');
+select test.eq(pg_temp.seen(:'CUT', '-infinity') + pg_temp.seen(:'CUT', 'infinity'), 0::bigint,
+  'schedule: whatever the date');
+reset role;
+delete from appointments where business_id = :'SALON' and source = 'staff';
+set role anon;
+
 -- ═════════════════════════════════════════════════════════════════════════
 -- Booking
 -- ═════════════════════════════════════════════════════════════════════════

@@ -87,6 +87,11 @@ salon, sending the same token again is refused instead of answered.
   second time round. [`time.ts`](../src/lib/time.ts) does the same.
 - `UTC` means that no zone has been chosen. Online booking can't be switched
   on until one is.
+- Governments change their clocks, and Node.js and PostgreSQL each bring a copy
+  of the world's rules. With the free times, the database says when it takes
+  noon to be on each day. A day on which the app would disagree isn't offered,
+  because 9 o'clock would be booked as 10, and the log says
+  `[booking] comparing clocks failed`. Updating whichever is older settles it.
 
 Hours can't run past midnight. A salon that is open until 2 AM would need its
 night split over two days, and an appointment across midnight can't be booked
@@ -115,7 +120,7 @@ what a page shows:
 | Function | Notes |
 | --- | --- |
 | `get_booking_page` | Null for a salon that doesn't exist or isn't taking bookings, so the two can't be told apart |
-| `get_booking_schedule` | Working hours and busy stretches, merged, without reasons or names |
+| `get_booking_schedule` | Working hours and busy stretches, merged, without reasons or names, and only for days that can be booked |
 | `create_booking` | Checks everything again, the price the customer was shown included |
 | `get_booking`, `cancel_booking`, `reschedule_booking` | Only with the booking's token |
 

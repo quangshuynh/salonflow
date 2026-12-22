@@ -25,6 +25,7 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
+const { addDays, todayIn } = await import("@/lib/time");
 const { createClient } = await import("@/lib/db/server");
 const { getAvailability, getBooking, getSalonPage } = await import(
   "@/features/booking/queries"
@@ -79,7 +80,7 @@ const BOOKING: BookingRow = {
 };
 
 const weekdays = [0, 1, 2, 3, 4, 5, 6];
-const SCHEDULE: BookingScheduleRow = {
+const SCHEDULE: Omit<BookingScheduleRow, "noons"> = {
   timezone: "America/New_York",
   interval_min: 30,
   min_notice_min: 0,
@@ -113,6 +114,24 @@ const REQUEST = {
 };
 
 type Answer = { data: unknown; error: unknown };
+
+/**
+ * Answers for the days it was asked about, as the database does: noon on each
+ * of them that can be booked, in New York in summer.
+ */
+function schedule(
+  overrides: Partial<BookingScheduleRow> = {},
+  noonOn = (date: string) => `${date}T16:00:00+00:00`
+) {
+  return ({ p_from, p_days }: Record<string, unknown>): Answer => {
+    const { max_advance_days } = { ...SCHEDULE, ...overrides };
+    const today = todayIn("America/New_York", NOW);
+    const noons = Array.from({ length: p_days as number }, (_, day) => addDays(p_from as string, day))
+      .filter((date) => date >= today && date <= addDays(today, max_advance_days))
+      .map(noonOn);
+    return { data: { ...SCHEDULE, noons, ...overrides }, error: null };
+  };
+}
 
 function answering(perFunction: Record<string, Answer | ((args: Record<string, unknown>) => Answer)>) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -175,7 +194,7 @@ describe("finding times", () => {
     });
 
   it("offers everyone's times together, or one person's alone", async () => {
-    answering({ get_booking_schedule: { data: SCHEDULE, error: null } });
+    answering({ get_booking_schedule: schedule() });
     const anyone = await ask();
     const one = await ask({ staffId: OTHER_STAFF });
 
@@ -191,11 +210,8 @@ describe("finding times", () => {
   });
 
   it("looks further ahead when the days it was asked about are taken", async () => {
-    const away: BookingScheduleRow = {
-      ...SCHEDULE,
-      closures: [{ starts_on: "2026-06-01", ends_on: "2026-07-09", reason: "Renovating" }],
-    };
-    const calls = answering({ get_booking_schedule: { data: away, error: null } });
+    const closures = [{ starts_on: "2026-06-01", ends_on: "2026-07-09", reason: "Renovating" }];
+    const calls = answering({ get_booking_schedule: schedule({ closures }) });
     const found = await ask();
 
     expect(found?.days.every(({ status, reason }) => status === "closed" && reason === "Renovating")).toBe(true);
@@ -204,18 +220,55 @@ describe("finding times", () => {
   });
 
   it("gives up at the last date the salon takes bookings for", async () => {
-    const never: BookingScheduleRow = { ...SCHEDULE, staff: [], max_advance_days: 365 };
-    const calls = answering({ get_booking_schedule: { data: never, error: null } });
+    const calls = answering({
+      get_booking_schedule: schedule({ staff: [], max_advance_days: 365 }),
+    });
     expect((await ask())?.nextOpening).toBeNull();
     expect(calls.length).toBeLessThanOrEqual(7);
   });
 
   it("doesn't search through the past, however old a date it is asked about", async () => {
-    const never: BookingScheduleRow = { ...SCHEDULE, staff: [], max_advance_days: 60 };
-    const calls = answering({ get_booking_schedule: { data: never, error: null } });
+    const calls = answering({ get_booking_schedule: schedule({ staff: [] }) });
     const found = await ask({ from: "2000-01-03" });
     expect(found?.days[0].status).toBe("out-of-range");
     expect(calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it("offers nothing on a day it would get wrong, and says so in the log", async () => {
+    // The database has heard that the clocks don't change this year after
+    // all; the server this runs on hasn't. 9 o'clock would be booked as 10.
+    answering({
+      get_booking_schedule: schedule({}, (date) =>
+        date === "2026-06-23" ? `${date}T17:00:00+00:00` : `${date}T16:00:00+00:00`
+      ),
+    });
+    const found = await ask({ days: 3 });
+
+    expect(found?.days.map(({ date, status, times }) => [date, status, times.length])).toEqual([
+      ["2026-06-22", "open", 4],
+      ["2026-06-23", "out-of-range", 0],
+      ["2026-06-24", "open", 4],
+    ]);
+    const log = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(log).toContain("America/New_York");
+    expect(log).toContain("2026-06-23");
+  });
+
+  it("looks past such days for the next opening too", async () => {
+    answering({
+      get_booking_schedule: schedule({}, (date) =>
+        date < "2026-07-02" ? `${date}T17:00:00+00:00` : `${date}T16:00:00+00:00`
+      ),
+    });
+    expect((await ask())?.nextOpening).toBe("2026-07-02");
+  });
+
+  it("offers nothing the database has not vouched for", async () => {
+    // It is a day behind: midnight has only just passed here.
+    answering({ get_booking_schedule: schedule({ noons: ["2026-06-22T16:00:00+00:00"] }) });
+    const found = await ask({ days: 2 });
+    expect(found?.days.map(({ status }) => status)).toEqual(["open", "out-of-range"]);
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it("does not ask the database about ids that can't exist", async () => {

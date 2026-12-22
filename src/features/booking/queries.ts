@@ -4,6 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 
 import {
+  compareClocks,
   mapBooking,
   mapSalonPage,
   mapSchedule,
@@ -23,6 +24,7 @@ import { findAvailability } from "@/features/scheduling/availability";
 import type { AvailabilityQuery } from "@/features/scheduling/types";
 import { getSupabaseEnv } from "@/lib/db/env";
 import { createClient } from "@/lib/db/server";
+import { logFailure } from "@/lib/log";
 import { addDays, todayIn, type LocalDate } from "@/lib/time";
 import { bookingTokenSchema } from "@/lib/validations/booking";
 
@@ -77,7 +79,10 @@ export type AvailabilityRequest = {
   token?: string;
 };
 
-type Schedule = Omit<AvailabilityQuery, "from" | "days" | "now">;
+type Schedule = Omit<AvailabilityQuery, "from" | "days" | "now"> & {
+  /** The only days whose times would be booked as shown. The demo has no such doubts. */
+  agreed?: Set<LocalDate>;
+};
 type ReadSchedule = (from: LocalDate, days: number) => Promise<Schedule | null>;
 
 /** The most days the database answers for at once. */
@@ -93,14 +98,18 @@ export async function getAvailability(
 
   const schedule = await read(from, days);
   if (!schedule) return null;
-  const find = ({ staff, ...rest }: Schedule, start: LocalDate, length: number) =>
+  const find = ({ staff, agreed, ...rest }: Schedule, start: LocalDate, length: number) =>
     findAvailability({
       ...rest,
       staff: staff.filter(({ staffId }) => !request.staffId || staffId === request.staffId),
       from: start,
       days: length,
       now,
-    });
+    }).map((day): typeof day =>
+      agreed?.has(day.date) === false && day.slots.length > 0
+        ? { ...day, status: "out-of-range", slots: [] }
+        : day
+    );
 
   const found = find(schedule, from, days);
 
@@ -164,7 +173,15 @@ async function scheduleSource({
         ...(token ? { p_token: token } : {}),
       });
       if (error) throw error;
-      return data ? mapSchedule(data as BookingScheduleRow) : null;
+      if (!data) return null;
+      const row = data as BookingScheduleRow;
+      const { agreed, disputed } = compareClocks(row);
+      if (disputed.length > 0) {
+        logFailure("booking", "comparing clocks", {
+          message: `the database and this server disagree about the time in ${row.timezone} on ${disputed.length} days from ${disputed[0]}`,
+        });
+      }
+      return { ...mapSchedule(row), agreed };
     },
   };
 }

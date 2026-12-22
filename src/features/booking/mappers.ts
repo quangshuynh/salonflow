@@ -10,7 +10,7 @@ import type {
   Closure,
   DayWindow,
 } from "@/features/scheduling/types";
-import { isValidTimeZone } from "@/lib/time";
+import { isValidTimeZone, toZoned, type LocalDate } from "@/lib/time";
 import type { AppointmentStatus, ServiceCategory, StaffRole } from "@/types";
 
 /**
@@ -66,6 +66,8 @@ export type BookingRow = {
 
 export type BookingScheduleRow = {
   timezone: string;
+  /** When the database takes it to be noon there, on each day it answers for. */
+  noons: string[];
   interval_min: number;
   min_notice_min: number;
   max_advance_days: number;
@@ -158,6 +160,26 @@ export function mapBooking(row: BookingRow): Booking {
     changeDeadline: row.change_deadline,
     canChange: row.can_change,
     salon: mapIdentity(row.salon),
+  };
+}
+
+/**
+ * The database and the app each know the world's clock rules from a copy of
+ * their own, and governments change them. Until both copies have caught up, a
+ * time the app offers would be an hour off from the one that gets booked.
+ *
+ * Returns the days on which both read the clock the same way, and those on
+ * which they don't.
+ */
+export function compareClocks({ timezone, noons }: BookingScheduleRow): {
+  agreed: Set<LocalDate>;
+  disputed: LocalDate[];
+} {
+  const timeZone = toTimeZone(timezone);
+  const days = noons.map((noon) => toZoned(Date.parse(noon), timeZone));
+  return {
+    agreed: new Set(days.filter(({ minutes }) => minutes === 720).map(({ date }) => date)),
+    disputed: days.filter(({ minutes }) => minutes !== 720).map(({ date }) => date),
   };
 }
 

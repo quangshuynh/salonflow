@@ -309,6 +309,9 @@ $$;
 --
 -- With the link to an existing booking, answers the question "where else
 -- could this go": the booking's own time counts as free.
+--
+-- Whatever dates are asked for, the answer keeps to the ones a customer can
+-- book: how busy people were last year is nobody's business.
 create function get_booking_schedule(
   p_slug text,
   p_service_id uuid,
@@ -326,7 +329,9 @@ declare
   salon public.businesses;
   booking public.appointments;
   timing jsonb;
-  days integer := least(greatest(p_days, 1), 62);
+  today date;
+  first_day date;
+  last_day date;
   span tstzrange;
 begin
   select * into salon from public.businesses b
@@ -355,10 +360,14 @@ begin
     if not found then return null; end if;
   end if;
 
+  today := (now() at time zone salon.timezone)::date;
+  last_day := today + salon.booking_max_advance_days;
+  first_day := least(greatest(p_from, today), last_day);
+  last_day := least(first_day + least(greatest(p_days, 1), 62) - 1, last_day);
   -- A day either side, so nothing that reaches into the range is missed.
   span := tstzrange(
-    private.local_instant(p_from - 1, 0, salon.timezone),
-    private.local_instant(p_from + days + 1, 0, salon.timezone), '[)');
+    private.local_instant(first_day - 1, 0, salon.timezone),
+    private.local_instant(last_day + 2, 0, salon.timezone), '[)');
 
   return jsonb_build_object(
     'timezone', salon.timezone,
@@ -366,12 +375,19 @@ begin
     'min_notice_min', salon.booking_min_notice_min,
     'max_advance_days', salon.booking_max_advance_days,
     'service', timing,
+    -- When it is noon there on each of these days, going by the clock rules
+    -- this database knows. Governments change them, and the app has its own
+    -- copy: where the two differ, its times would be an hour off from what
+    -- create_booking accepts.
+    'noons', (
+      select jsonb_agg(private.local_instant(d::date, 720, salon.timezone) order by d)
+        from generate_series(first_day, last_day, interval '1 day') d),
     'closures', coalesce((
       select jsonb_agg(jsonb_build_object(
                'starts_on', c.starts_on, 'ends_on', c.ends_on, 'reason', c.reason))
         from public.business_closures c
        where c.business_id = salon.id
-         and c.starts_on <= p_from + days and c.ends_on >= p_from), '[]'),
+         and c.starts_on <= last_day and c.ends_on >= first_day), '[]'),
     'staff', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', s.id,
