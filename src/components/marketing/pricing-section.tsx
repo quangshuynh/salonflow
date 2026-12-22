@@ -90,7 +90,7 @@ export function PricingSection() {
               <ul className="mt-6 flex flex-1 flex-col gap-2.5 text-sm">
                 {tier.features.map((feature) => (
                   <li key={feature} className="flex items-start gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <Check className="mt-0.5 size-4 shrink-0 text-primary-text" />
                     {feature}
                   </li>
                 ))}

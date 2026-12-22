@@ -54,7 +54,7 @@ export function SignupForm() {
         <CardHeader>
           <CardTitle>
             <h1 className="flex items-center gap-2">
-              <MailCheck className="size-5 text-primary" aria-hidden />
+              <MailCheck className="size-5 text-primary-text" aria-hidden />
               Check your email
             </h1>
           </CardTitle>

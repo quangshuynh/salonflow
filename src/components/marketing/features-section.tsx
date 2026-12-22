@@ -68,7 +68,7 @@ export function FeaturesSection() {
             key={title}
             className="rounded-xl border p-5 transition-colors hover:border-foreground/20"
           >
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary-text">
               <Icon className="size-4.5" />
             </div>
             <h3 className="mt-4 font-medium">{title}</h3>

@@ -1,32 +1,20 @@
 "use client";
 
 import { useEffect } from "react";
-import { TriangleAlert } from "lucide-react";
+import { usePathname } from "next/navigation";
 
-import { EmptyState } from "@/components/shared/empty-state";
-import { Button } from "@/components/ui/button";
+import { LoadError, type BoundaryProps } from "@/components/shared/load-error";
+import { getActiveNavItem } from "@/lib/constants";
 
-/** Catches render errors in any dashboard route so the shell stays usable. */
-export default function DashboardError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  useEffect(() => {
-    console.error(error);
-  }, [error]);
-
+/** Catches failures in any dashboard page, so the rest of the app stays usable. */
+export default function DashboardError({ error, unstable_retry }: BoundaryProps) {
+  const page = getActiveNavItem(usePathname())?.title.toLowerCase();
+  useEffect(() => console.error(error), [error]);
   return (
-    <EmptyState
-      icon={TriangleAlert}
-      title="Something went wrong"
-      description="This page couldn't be loaded. Try again — if it keeps happening, reload the app."
-    >
-      <Button variant="outline" size="sm" className="mt-2" onClick={reset}>
-        Try again
-      </Button>
-    </EmptyState>
+    <LoadError
+      error={error}
+      retry={unstable_retry}
+      title={page && `Couldn't load ${page === "dashboard" ? "the dashboard" : page}`}
+    />
   );
 }
