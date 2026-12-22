@@ -16,8 +16,8 @@
     />
   </a>
   <img
-    src="https://img.shields.io/badge/Next.js-16.2.10-black?logo=next.js"
-    alt="Next.js 16.2.10"
+    src="https://img.shields.io/badge/Next.js-16.5.3-black?logo=next.js"
+    alt="Next.js 16.5.3"
   />
 </p>
 
