@@ -213,6 +213,20 @@ export async function bookable(
   return { url: `/book/${slug}?${step}`, service: offered.id, startsAt };
 }
 
+/**
+ * Lets the next thing a page sends get through, and loses the answer on its
+ * way back: the case in which nobody there can tell what happened.
+ */
+export async function loseAnswer(page: Page) {
+  let lost = false;
+  await page.route("**/*", async (route) => {
+    if (lost || route.request().method() !== "POST") return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort("internetdisconnected");
+  });
+}
+
 export const test = base.extend<object, { town: Town }>({
   town: [
     async ({}, use) => {

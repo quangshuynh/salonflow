@@ -7,6 +7,8 @@ import {
   type BookingRefusal,
   type BookingResult,
 } from "@/features/booking/errors";
+import { mapBooking, type BookingRow } from "@/features/booking/mappers";
+import type { Booking } from "@/features/booking/types";
 import { bookInDemo, cancelInDemo, rescheduleInDemo } from "@/features/demo/booking";
 import { DEMO_FULL, getDemo, recordDemoChange, type Demo } from "@/features/demo/store";
 import { getSupabaseEnv } from "@/lib/db/env";
@@ -34,6 +36,20 @@ function failed(message: string): BookingResult {
   return { ok: false, reason: "failed", message };
 }
 
+/**
+ * A token books once: sent again, it gives back what it booked. That isn't
+ * what is being asked for if the answer to the first try got lost and the
+ * customer has chosen something else since.
+ */
+function bookedFor({ serviceId, staffId, startsAt }: BookingRequest) {
+  return ({ service, staff, ...booked }: Booking): BookingResult =>
+    service.id === serviceId &&
+    Date.parse(booked.startsAt) === Date.parse(startsAt) &&
+    (staffId === null || staff.id === staffId)
+      ? { ok: true }
+      : { ok: true, earlier: true };
+}
+
 export async function createBooking(request: BookingRequest): Promise<BookingResult> {
   const parsed = bookingRequestSchema.safeParse(request);
   if (!parsed.success) {
@@ -43,29 +59,35 @@ export async function createBooking(request: BookingRequest): Promise<BookingRes
   const { token, slug, serviceId, staffId, startsAt, price, contact } = parsed.data;
 
   if (!getSupabaseEnv()) {
-    return inDemo((demo) =>
-      demo.business.slug === slug
-        ? bookInDemo(
-            demo,
-            { token, serviceId, staffId, startsAt: Date.parse(startsAt), price, contact },
-            demo.now
-          )
-        : { refused: "booking_closed" }
+    return inDemo(
+      (demo) =>
+        demo.business.slug === slug
+          ? bookInDemo(
+              demo,
+              { token, serviceId, staffId, startsAt: Date.parse(startsAt), price, contact },
+              demo.now
+            )
+          : { refused: "booking_closed" },
+      bookedFor(parsed.data)
     );
   }
 
-  return callDatabase("create_booking", {
-    p_slug: slug,
-    p_service_id: serviceId,
-    p_staff_id: staffId,
-    p_starts_at: startsAt,
-    p_name: contact.name,
-    p_email: contact.email,
-    p_phone: contact.phone,
-    p_note: contact.note,
-    p_price_cents: Math.round(price * 100),
-    p_token: token,
-  });
+  return callDatabase(
+    "create_booking",
+    {
+      p_slug: slug,
+      p_service_id: serviceId,
+      p_staff_id: staffId,
+      p_starts_at: startsAt,
+      p_name: contact.name,
+      p_email: contact.email,
+      p_phone: contact.phone,
+      p_note: contact.note,
+      p_price_cents: Math.round(price * 100),
+      p_token: token,
+    },
+    bookedFor(parsed.data)
+  );
 }
 
 export async function cancelBooking(token: string): Promise<BookingResult> {
@@ -93,14 +115,18 @@ export async function rescheduleBooking(
   });
 }
 
+const done = (): BookingResult => ({ ok: true });
+
 async function callDatabase(
   name: "create_booking" | "cancel_booking" | "reschedule_booking",
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  /** What to make of the booking as it now stands. */
+  answer: (booking: Booking) => BookingResult = done
 ): Promise<BookingResult> {
   try {
     const supabase = await createClient();
-    const { error } = await supabase.rpc(name, args);
-    if (!error) return { ok: true };
+    const { data, error } = await supabase.rpc(name, args);
+    if (!error) return answer(mapBooking(data as BookingRow));
     if (isBookingRefusal(error.message)) return refuse(error.message);
     logFailure("booking", name, error);
   } catch (error) {
@@ -110,12 +136,11 @@ async function callDatabase(
 }
 
 async function inDemo(
-  decide: (demo: Demo) => ReturnType<typeof bookInDemo>
+  decide: (demo: Demo) => ReturnType<typeof bookInDemo>,
+  answer: (booking: Booking) => BookingResult = done
 ): Promise<BookingResult> {
   const outcome = decide(await getDemo());
   if ("refused" in outcome) return refuse(outcome.refused);
-  if ("change" in outcome && !(await recordDemoChange(outcome.change))) {
-    return failed(DEMO_FULL);
-  }
-  return { ok: true };
+  if ("existing" in outcome) return answer(outcome.existing);
+  return (await recordDemoChange(outcome.change)) ? done() : failed(DEMO_FULL);
 }

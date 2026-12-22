@@ -61,6 +61,16 @@ describe("what someone reads about their booking", () => {
     }
   });
 
+  it("doesn't pass an earlier booking off as what was just asked for", () => {
+    for (const booking of [CONFIRMED, PENDING]) {
+      const { title, text, canMove } = bookingSummary(booking, { now: NOW, news: "earlier" });
+      expect(title).toMatch(/already/);
+      expect(text).toMatch(/earlier try/);
+      expect(text).toMatch(/after that wasn't booked/);
+      expect(canMove).toBe(true);
+    }
+  });
+
   it("says who called it off, and doesn't blame the customer for a no", () => {
     const { text } = bookingSummary(CANCELLED, { now: NOW, news: null });
     expect(text).toMatch(/^Glow & Co\. can see that/);

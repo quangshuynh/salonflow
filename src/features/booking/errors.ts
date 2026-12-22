@@ -24,7 +24,11 @@ export const BOOKING_REFUSALS = {
 export type BookingRefusal = keyof typeof BOOKING_REFUSALS;
 
 export type BookingResult =
-  | { ok: true }
+  | {
+      ok: true;
+      /** The booking there is was made by an earlier try, and isn't what was asked for now. */
+      earlier?: true;
+    }
   | { ok: false; reason: BookingRefusal | "failed"; message: string };
 
 /**
@@ -32,8 +36,9 @@ export type BookingResult =
  * Every one of these can safely be repeated.
  */
 export const UNANSWERED = {
-  book: "We couldn't reach the salon's calendar. Nothing you entered is lost, and trying again won't book you twice.",
-  change: "We couldn't reach the salon's calendar. Check your connection and try again.",
+  book: "We didn't hear back, so we can't tell whether that went through. Try again: it won't book you twice.",
+  change:
+    "We didn't hear back, so we can't tell whether that went through. Check your connection and try again.",
 } as const;
 
 /** Waits for a booking action, turning a request that never arrived into an answer. */

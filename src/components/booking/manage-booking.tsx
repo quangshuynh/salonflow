@@ -43,7 +43,7 @@ export function ManageBooking({
 
   // It's booked, so nothing of it needs keeping on a device that may be shared.
   useEffect(() => {
-    if (news === "booked") clearDraft(salon.slug);
+    if (news === "booked" || news === "earlier") clearDraft(salon.slug);
   }, [news, salon.slug]);
 
   // Straight from the form that did it, or changed since: either way the news

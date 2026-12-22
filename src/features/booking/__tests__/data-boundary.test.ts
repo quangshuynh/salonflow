@@ -297,6 +297,25 @@ describe("booking", () => {
     });
   });
 
+  it("tells an earlier booking from the one it was just asked for", async () => {
+    // The first try got through, but its answer didn't get back. This is the
+    // second, with another choice.
+    const answered = (difference: Partial<BookingRow>) =>
+      answering({ create_booking: { data: { ...BOOKING, ...difference }, error: null } });
+
+    answered({ starts_at: "2026-06-22T15:00:00+00:00" });
+    expect(await createBooking(REQUEST)).toEqual({ ok: true, earlier: true });
+    answered({ service: { id: "e2222222-2222-4222-8222-222222222222", name: "Color" } });
+    expect(await createBooking(REQUEST)).toEqual({ ok: true, earlier: true });
+
+    answered({});
+    expect(await createBooking({ ...REQUEST, staffId: OTHER_STAFF })).toEqual({
+      ok: true,
+      earlier: true,
+    });
+    expect(await createBooking({ ...REQUEST, staffId: STAFF })).toEqual({ ok: true });
+  });
+
   it("explains each refusal in words", async () => {
     answering({
       create_booking: { data: null, error: { code: "P0001", message: "slot_unavailable" } },
@@ -406,6 +425,15 @@ describe("demo mode", () => {
       })
     ).toEqual({ ok: true });
     expect(await getBooking(TOKEN)).toMatchObject({ status: "pending", startsAt, contactName: "Grace" });
+
+    // Sent again, and sent again with another choice.
+    const again = { ...REQUEST, slug: page.slug, serviceId: service.id, price: service.price };
+    expect(await createBooking({ ...again, startsAt })).toEqual({ ok: true });
+    expect(await createBooking({ ...again, startsAt: "2026-06-20T17:00:00.000Z" })).toEqual({
+      ok: true,
+      earlier: true,
+    });
+
     expect(await cancelBooking(TOKEN)).toEqual({ ok: true });
     expect(await getBooking(TOKEN)).toMatchObject({
       status: "cancelled",

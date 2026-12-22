@@ -125,7 +125,8 @@ export function BookingFlow({
       );
       if (result.ok) {
         // Still pending until the next page is there.
-        startTransition(() => router.replace(`${managePath(draft.token)}?booked=1`));
+        const news = result.earlier ? "earlier" : "1";
+        startTransition(() => router.replace(`${managePath(draft.token)}?booked=${news}`));
         return;
       }
       // Back shouldn't lead to a review of a time that's gone.

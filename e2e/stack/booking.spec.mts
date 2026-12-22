@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { Page } from "@playwright/test";
 
-import { bookable, expect, test } from "./support.mjs";
+import { bookable, expect, loseAnswer, test } from "./support.mjs";
 
 /** What can go wrong between seeing a time and having it. */
 
@@ -73,18 +73,9 @@ test("a lost connection while booking loses nothing, and books once", async ({ p
   await page.getByRole("button", { name: "Continue" }).click();
   const email = await contact(page, "Noor Haddad");
 
-  // The booking gets there, but the answer doesn't get back.
-  await page.route(
-    "**/book/**",
-    async (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      await route.fetch();
-      await route.abort("internetdisconnected");
-    },
-    { times: 1 }
-  );
+  await loseAnswer(page);
   await page.getByRole("button", { name: "Book appointment" }).click();
-  await expect(problemOn(page)).toBeVisible();
+  await expect(problemOn(page)).toContainText("can't tell whether that went through");
   await expect(page.getByText(email)).toBeVisible();
 
   await page.getByRole("button", { name: "Book appointment" }).click();
@@ -97,6 +88,34 @@ test("a lost connection while booking loses nothing, and books once", async ({ p
     .eq("customers.email", email)
     .eq("starts_at", startsAt);
   expect(data).toHaveLength(1);
+});
+
+test("another choice after a lost answer isn't passed off as booked", async ({ page, town }) => {
+  const { url } = await bookable(town, "harbor", { service: "Haircut", daysAhead: 9 });
+  await page.goto(url);
+  const chosen = page.locator("fieldset label").filter({ has: page.locator("input:checked") });
+  const first = await chosen.innerText();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await contact(page, "Mara Lindqvist");
+  await loseAnswer(page);
+  await page.getByRole("button", { name: "Book appointment" }).click();
+  await expect(problemOn(page)).toBeVisible();
+
+  // They can't tell what happened, and would rather come later anyway.
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.locator("fieldset label").last().click();
+  const second = await chosen.innerText();
+  expect(second).not.toBe(first);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Book appointment" }).click();
+
+  // The first one was booked after all, and that's what it says.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("You're already booked");
+  await expect(page.getByText(/What you picked after that wasn't booked/)).toBeVisible();
+  await expect(page.getByText(first, { exact: true })).toBeVisible();
+  await expect(page.getByText(second, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Change time" })).toBeVisible();
 });
 
 test("free times that don't load can be asked for again", async ({ page, town }) => {

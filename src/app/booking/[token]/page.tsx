@@ -33,7 +33,9 @@ export default async function BookingPage({ params, searchParams }: Props) {
   ]);
   if (!booking) notFound();
 
-  const news: BookingNews = moved ? "moved" : booked ? "booked" : null;
+  let news: BookingNews = null;
+  if (moved) news = "moved";
+  else if (booked) news = booked === "earlier" ? "earlier" : "booked";
   return (
     <BookingFrame
       brand={booking.salon.brandColor}

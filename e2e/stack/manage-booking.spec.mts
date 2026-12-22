@@ -1,4 +1,4 @@
-import { expect, test } from "./support.mjs";
+import { expect, loseAnswer, test } from "./support.mjs";
 
 test("cancelling shows that it's cancelled, there and then", async ({ page, town }) => {
   const booking = await town.book("harbor", { service: "Haircut" });
@@ -28,7 +28,16 @@ test("moving goes back to the appointment, at its new time", async ({ page, town
 
   const move = page.getByRole("button", { name: "Move appointment" });
   await expect(move).toBeDisabled();
-  await page.locator("fieldset label").last().click();
+  const time = page.locator("fieldset label").last();
+  await time.click();
+  const chosen = await time.innerText();
+
+  // Nobody can tell whether the first try got there. Asking twice does no harm.
+  await loseAnswer(page);
+  await move.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "can't tell whether that went through"
+  );
   await move.click();
 
   const heading = page.getByRole("heading", { level: 1 });

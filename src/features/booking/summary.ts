@@ -2,8 +2,11 @@ import type { Booking } from "@/features/booking/types";
 import { formatDay, formatTime, sentence } from "@/lib/format";
 import { toZoned } from "@/lib/time";
 
-/** What has just happened, when that is why somebody is looking. */
-export type BookingNews = "booked" | "moved" | null;
+/**
+ * What has just happened, when that is why somebody is looking. "earlier" is
+ * for a booking that an earlier try made, when they have asked for another.
+ */
+export type BookingNews = "booked" | "earlier" | "moved" | null;
 
 export type BookingSummary = {
   title: string;
@@ -21,10 +24,29 @@ export type BookingSummary = {
 
 type Words = Pick<BookingSummary, "title" | "text">;
 
+const EARLIER =
+  "An earlier try went through after all, for the appointment below. What you picked after that wasn't booked.";
+
 function waiting(salon: string, news: BookingNews): Words {
-  const title = news ? "Request sent" : "Waiting for the salon";
-  const what = news === "moved" ? "the new time" : "your appointment";
-  return { title, text: `${salon} still has to confirm ${what}. It's held for you until they answer.` };
+  const what =
+    news === "moved" ? "the new time" : news === "earlier" ? "this one" : "your appointment";
+  const text = `${salon} still has to confirm ${what}. It's held for you until they answer.`;
+  if (news === "earlier") return { title: "Your request was already sent", text: `${EARLIER} ${text}` };
+  return { title: news ? "Request sent" : "Waiting for the salon", text };
+}
+
+function expected(salon: string, news: BookingNews): Words {
+  switch (news) {
+    case "earlier":
+      return { title: "You're already booked", text: EARLIER };
+    case "moved":
+      return {
+        title: "Your appointment has moved",
+        text: `${salon} is expecting you at the new time.`,
+      };
+    default:
+      return { title: "You're booked", text: `${salon} is expecting you.` };
+  }
 }
 
 function over({ status, endsAt, cancellation, salon }: Booking, now: number): Words {
@@ -102,13 +124,8 @@ export function bookingSummary(
     };
   }
 
-  const words: Words =
-    status === "pending"
-      ? waiting(salon.name, news)
-      : {
-          title: news === "moved" ? "Your appointment has moved" : "You're booked",
-          text: `${salon.name} is expecting you${news === "moved" ? " at the new time" : ""}.`,
-        };
+  const words =
+    status === "pending" ? waiting(salon.name, news) : expected(salon.name, news);
 
   const canMove = canChange && salon.acceptingBookings;
   const deadline = Date.parse(changeDeadline);
