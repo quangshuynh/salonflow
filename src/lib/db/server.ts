@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
+import { createClient as connect } from "@supabase/supabase-js";
 
 import { requireSupabaseEnv } from "@/lib/db/env";
 
@@ -29,4 +30,10 @@ export async function createClient() {
       },
     },
   });
+}
+
+/** A client that signs this browser neither in nor out, whatever it is asked. */
+export function createDetachedClient() {
+  const { url, key } = requireSupabaseEnv();
+  return connect(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }

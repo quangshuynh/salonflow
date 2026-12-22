@@ -24,7 +24,7 @@ export function AuthCard({
   title: string;
   icon?: LucideIcon;
   description: string;
-  /** What just went wrong, in place of the description. */
+  /** What just happened, in place of the description. */
   notice?: string;
   /**
    * Takes the place of a form that was just sent, whose button had the focus.

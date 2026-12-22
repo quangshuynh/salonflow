@@ -49,6 +49,8 @@ test.describe("a new salon", () => {
 
     const link = `/auth/confirm?token_hash=${data.properties!.hashed_token}`;
     await page.goto(link);
+    await expect(page.getByText("Your address is confirmed")).toBeVisible();
+    await signIn(page, { email, password });
     await expect(page).toHaveURL(/\/onboarding$/);
     await expect(page.getByLabel("Your name")).toHaveValue("Rosa Whitfield");
     await expect(page.getByLabel("Salon name")).toHaveValue("Tide & Timber");
@@ -59,6 +61,56 @@ test.describe("a new salon", () => {
     await page.goto(link);
     await expect(page.getByText(/already used/)).toBeVisible();
   });
+
+  test("never belongs to whoever signed up first with somebody's address", async ({
+    page,
+    town,
+    browser,
+  }) => {
+    const { email, password } = town.newcomer();
+    const outsider = `${password}, guessed`;
+    const { data } = await town.operator().auth.admin.generateLink({
+      type: "signup",
+      email,
+      password: outsider,
+    });
+
+    // The service keeps the first password for an address, and says nothing.
+    // So the owner's own must be refused, not taken to be the one that counts.
+    await page.goto(`/auth/confirm?token_hash=${data.properties!.hashed_token}`);
+    await signIn(page, { email, password });
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("reset your password");
+    const theirs = await browser.newPage();
+    await theirs.goto("/login");
+    await signIn(theirs, { email, password: outsider });
+    await expect(theirs).toHaveURL(/\/onboarding$/);
+
+    await page.getByRole("link", { name: "Forgot it?" }).click();
+    await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Email me a link" }).click();
+    await expect(page.getByRole("heading", { name: "Check your email" })).toBeFocused();
+    await page.goto(await town.linkSentTo(email));
+    await page.getByLabel("New password").fill(password);
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByRole("heading", { name: "Your password is changed" })).toBeFocused();
+
+    // Shut out, where they were signed in already too.
+    await theirs.goto("/dashboard");
+    await expect(theirs).toHaveURL(/\/login/);
+    await signIn(theirs, { email, password: outsider });
+    await expect(theirs.getByRole("main").getByRole("alert")).toContainText("don't match");
+    await theirs.close();
+  });
+});
+
+test("somebody else's link doesn't change who is signed in", async ({ page, town }) => {
+  const { email, password } = town.newcomer();
+  const { data } = await town.operator().auth.admin.generateLink({ type: "signup", email, password });
+  await town.signIn(page, "harbor");
+  await page.goto(`/auth/confirm?token_hash=${data.properties!.hashed_token}`);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("link", { name: /Harbor & Vine/ })).toBeVisible();
 });
 
 test("a forgotten password is replaced from an email", async ({ page, town, browser }) => {
