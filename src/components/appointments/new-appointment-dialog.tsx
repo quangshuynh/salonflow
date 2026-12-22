@@ -2,263 +2,265 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarPlus } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
+import { CustomerPicker } from "@/components/appointments/customer-picker";
+import { TimeFields, type TimeChoice } from "@/components/appointments/time-fields";
+import { TimeWarningNotice } from "@/components/appointments/time-warning";
+import { FormActions, FormDialog } from "@/components/shared/form-dialog";
+import { FormError } from "@/components/shared/form-error";
+import { FormField } from "@/components/shared/form-field";
+import { SelectField } from "@/components/shared/select-field";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { createAppointment } from "@/features/appointments/actions";
-import {
-  appointmentSchema,
-  type AppointmentFormValues,
-} from "@/lib/validations/appointment";
-import type { Customer, Service, StaffMember } from "@/types";
+import type { TimeWarning } from "@/features/appointments/conflicts";
+import type { BookingOptions } from "@/features/appointments/options";
+import type { CustomerMatch } from "@/features/customers/actions";
+import type { StaffTimeProblem } from "@/features/scheduling/types";
+import { groupServicesByCategory } from "@/features/services/helpers";
+import { attempt } from "@/lib/attempt";
+import { formatDuration, formatMoney } from "@/lib/format";
+import { appointmentSchema, type AppointmentFormValues } from "@/lib/validations/appointment";
 
-type SelectFieldProps = {
-  id: string;
-  placeholder: string;
-  items: Record<string, string>;
-  value: string | undefined;
-  invalid: boolean;
-  onChange: (value: string | null) => void;
+/** What is already known when the form opens. */
+export type BookingPrefill = Partial<TimeChoice> & {
+  customer?: CustomerMatch;
+  serviceId?: string;
 };
 
-function SelectField({
-  id,
-  placeholder,
-  items,
-  value,
-  invalid,
-  onChange,
-}: SelectFieldProps) {
-  return (
-    <Select items={items} value={value ?? null} onValueChange={onChange}>
-      <SelectTrigger
-        id={id}
-        className="w-full"
-        aria-required
-        aria-invalid={invalid}
-      >
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent>
-        {Object.entries(items).map(([itemValue, label]) => (
-          <SelectItem key={itemValue} value={itemValue}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function toDateInputValue(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
+export type Booked = { appointmentId: string; customerName: string; date: string; time: string };
 
 type NewAppointmentDialogProps = {
-  customers: Customer[];
-  services: Service[];
-  staff: StaffMember[];
-  defaultDate: Date;
-  /** Called after a successful booking with the booked start time. */
-  onBooked?: (startsAt: Date) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  options: BookingOptions;
+  prefill: BookingPrefill & { date: string };
+  onBooked: (booked: Booked) => void;
 };
 
 export function NewAppointmentDialog({
-  customers,
-  services,
-  staff,
-  defaultDate,
+  open,
+  onOpenChange,
+  options,
+  prefill,
   onBooked,
 }: NewAppointmentDialogProps) {
-  const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="New appointment"
+      className="sm:max-w-lg"
+    >
+      <NewAppointmentForm options={options} prefill={prefill} onBooked={onBooked} />
+    </FormDialog>
+  );
+}
 
-  const customerItems = useMemo(
-    () => Object.fromEntries(customers.map((c) => [c.id, c.name])),
-    [customers]
-  );
-  const serviceItems = useMemo(
-    () =>
-      Object.fromEntries(
-        services.map((s) => [s.id, `${s.name} (${s.durationMin} min)`])
-      ),
-    [services]
-  );
-  const staffItems = useMemo(
-    () => Object.fromEntries(staff.map((s) => [s.id, s.name])),
-    [staff]
-  );
+const NOBODY = { name: "", email: "", phone: "" };
+
+function NewAppointmentForm({
+  options,
+  prefill,
+  onBooked,
+}: Pick<NewAppointmentDialogProps, "options" | "prefill" | "onBooked">) {
+  const [pending, startTransition] = useTransition();
+  const [customer, setCustomer] = useState<CustomerMatch | null>(prefill.customer ?? null);
+  const [warning, setWarning] = useState<TimeWarning | null>(null);
 
   const {
     register,
     control,
     handleSubmit,
-    reset,
+    setValue,
     setError,
-    formState: { errors },
+    clearErrors,
+    formState: { errors, isSubmitted },
   } = useForm<AppointmentFormValues>({
     resolver: zodResolver(appointmentSchema),
-    defaultValues: { date: toDateInputValue(defaultDate), time: "" },
+    defaultValues: {
+      customerId: prefill.customer?.id ?? "",
+      newCustomer: null,
+      serviceId: prefill.serviceId ?? "",
+      staffId: prefill.staffId ?? "",
+      date: prefill.date,
+      time: prefill.time ?? "",
+      note: "",
+    },
+  });
+  const [serviceId, staffId, date, time, newCustomer] = useWatch({
+    control,
+    name: ["serviceId", "staffId", "date", "time", "newCustomer"],
   });
 
-  function onSubmit(values: AppointmentFormValues) {
+  const serviceOptions = useMemo(
+    () =>
+      groupServicesByCategory(options.services.filter(({ isActive }) => isActive)).map(
+        ({ label, services }) => ({
+          label,
+          options: services.map(({ id, name, durationMin, price }) => ({
+            value: id,
+            label: `${name}, ${formatDuration(durationMin)}, ${formatMoney(price)}`,
+          })),
+        })
+      ),
+    [options.services]
+  );
+
+  function pick(match: CustomerMatch | null) {
+    setCustomer(match);
+    setValue("newCustomer", null);
+    setValue("customerId", match?.id ?? "", { shouldValidate: isSubmitted });
+  }
+
+  function choose(change: Partial<Pick<AppointmentFormValues, keyof TimeChoice | "serviceId">>) {
+    // A different question needs a fresh answer.
+    setWarning(null);
+    clearErrors("root");
+    for (const [field, value] of Object.entries(change)) {
+      setValue(field as keyof TimeChoice, value, { shouldValidate: isSubmitted });
+    }
+  }
+
+  function save(values: AppointmentFormValues, accepted: StaffTimeProblem[] = []) {
     startTransition(async () => {
-      const result = await createAppointment(values);
+      const result = await attempt(createAppointment({ ...values, accepted }));
+      // They are on file by now, whatever else happened, so name them.
+      if (result.customer) {
+        const details = values.newCustomer ?? NOBODY;
+        pick({ ...details, ...result.customer });
+      }
+      if (result.warning) {
+        setWarning(result.warning);
+        return;
+      }
+      setWarning(null);
       if (result.error) {
         setError("root", { message: result.error });
         return;
       }
-      reset({ date: values.date, time: "" });
-      setOpen(false);
-      onBooked?.(new Date(`${values.date}T${values.time}`));
+      onBooked({
+        appointmentId: result.appointmentId ?? "",
+        customerName: values.newCustomer?.name ?? customer?.name ?? "",
+        date: values.date,
+        time: values.time,
+      });
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button />}>
-        <CalendarPlus data-icon="inline-start" />
-        New appointment
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New appointment</DialogTitle>
-          <DialogDescription>
-            Book a service for a customer with a staff member.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} noValidate aria-busy={pending}>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="appointment-customer">Customer</FieldLabel>
+    <form
+      onSubmit={handleSubmit((values) => save(values))}
+      noValidate
+      aria-busy={pending}
+      className="flex flex-col gap-6"
+    >
+      <FieldGroup>
+        {newCustomer ? (
+          <fieldset className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <legend className="contents text-sm font-medium">New customer</legend>
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0"
+                onClick={() => pick(customer)}
+              >
+                Choose an existing customer
+              </Button>
+            </div>
+            <FormField label="Name" error={errors.newCustomer?.name}>
+              {(field) => <Input {...field} {...register("newCustomer.name")} autoFocus required />}
+            </FormField>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Email" error={errors.newCustomer?.email}>
+                {(field) => (
+                  <Input {...field} {...register("newCustomer.email")} type="email" required />
+                )}
+              </FormField>
+              <FormField label="Phone" error={errors.newCustomer?.phone}>
+                {(field) => (
+                  <Input {...field} {...register("newCustomer.phone")} type="tel" required />
+                )}
+              </FormField>
+            </div>
+          </fieldset>
+        ) : (
+          <FormField
+            label="Customer"
+            error={errors.customerId}
+            action={
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0"
+                onClick={() => {
+                  setValue("customerId", "");
+                  setValue("newCustomer", NOBODY);
+                  clearErrors("customerId");
+                }}
+              >
+                New customer
+              </Button>
+            }
+          >
+            {(field) => (
               <Controller
                 control={control}
                 name="customerId"
-                render={({ field }) => (
-                  <SelectField
-                    id="appointment-customer"
-                    placeholder="Select a customer"
-                    items={customerItems}
-                    value={field.value}
-                    invalid={!!errors.customerId}
-                    onChange={field.onChange}
+                render={({ field: { ref, onBlur } }) => (
+                  <CustomerPicker
+                    {...field}
+                    ref={ref}
+                    onBlur={onBlur}
+                    value={customer}
+                    onChange={pick}
                   />
                 )}
               />
-              <FieldError errors={[errors.customerId]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="appointment-service">Service</FieldLabel>
-              <Controller
-                control={control}
-                name="serviceId"
-                render={({ field }) => (
-                  <SelectField
-                    id="appointment-service"
-                    placeholder="Select a service"
-                    items={serviceItems}
-                    value={field.value}
-                    invalid={!!errors.serviceId}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-              <FieldError errors={[errors.serviceId]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="appointment-staff">Staff</FieldLabel>
-              <Controller
-                control={control}
-                name="staffId"
-                render={({ field }) => (
-                  <SelectField
-                    id="appointment-staff"
-                    placeholder="Select a staff member"
-                    items={staffItems}
-                    value={field.value}
-                    invalid={!!errors.staffId}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-              <FieldError errors={[errors.staffId]} />
-            </Field>
-            <div className="grid grid-cols-2 gap-4">
-              <Field>
-                <FieldLabel htmlFor="appointment-date">Date</FieldLabel>
-                <Input
-                  id="appointment-date"
-                  type="date"
-                  required
-                  min={toDateInputValue(new Date())}
-                  aria-invalid={!!errors.date}
-                  {...register("date")}
-                />
-                <FieldError errors={[errors.date]} />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="appointment-time">Time</FieldLabel>
-                <Input
-                  id="appointment-time"
-                  type="time"
-                  required
-                  min="08:00"
-                  max="18:45"
-                  step={900}
-                  aria-invalid={!!errors.time}
-                  {...register("time")}
-                />
-                <FieldError errors={[errors.time]} />
-              </Field>
-            </div>
-            <FieldDescription>
-              Opening hours are 8:00 AM to 7:00 PM, in 15-minute slots.
-            </FieldDescription>
-            {errors.root && (
-              <p role="alert" className="text-sm text-destructive">
-                {errors.root.message}
-              </p>
             )}
-          </FieldGroup>
-          <DialogFooter className="mt-6">
-            <DialogClose render={<Button variant="outline" />}>
-              Cancel
-            </DialogClose>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Booking..." : "Book appointment"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </FormField>
+        )}
+
+        <FormField label="Service" error={errors.serviceId}>
+          {(field) => (
+            <SelectField
+              {...field}
+              required
+              placeholder="Select a service"
+              options={serviceOptions}
+              value={serviceId}
+              onChange={(value) => choose({ serviceId: value })}
+            />
+          )}
+        </FormField>
+
+        <TimeFields
+          value={{ staffId, date, time }}
+          onChange={choose}
+          errors={errors}
+          serviceId={serviceId}
+          options={options}
+        />
+
+        <FormField label="Note" optional hint="Only your team sees this." error={errors.note}>
+          {(field) => <Textarea {...field} {...register("note")} rows={2} />}
+        </FormField>
+
+        <FormError error={errors.root} />
+        {warning && (
+          <TimeWarningNotice
+            warning={warning}
+            confirmLabel="Book anyway"
+            pending={pending}
+            onConfirm={handleSubmit((values) => save(values, warning.problems))}
+          />
+        )}
+      </FieldGroup>
+      <FormActions pending={pending} label="Book appointment" />
+    </form>
   );
 }

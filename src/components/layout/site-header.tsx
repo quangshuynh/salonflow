@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { badgeVariants } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,11 +15,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { DemoNotice } from "@/components/layout/demo-notice";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { signOut } from "@/features/auth/actions";
 import { APP_NAME, getActiveNavItem } from "@/lib/constants";
-import { cn, getInitials } from "@/lib/utils";
+import { getInitials } from "@/lib/utils";
 
 export type HeaderUser = {
   email: string;
@@ -29,11 +28,11 @@ export type HeaderUser = {
 
 type SiteHeaderProps = {
   user: HeaderUser | null;
-  /** Sample-data mode: mutations aren't persisted. */
-  demoMode?: boolean;
+  /** Set when this is the made-up salon rather than somebody's own. */
+  demo: { changed: boolean } | null;
 };
 
-export function SiteHeader({ user, demoMode = false }: SiteHeaderProps) {
+export function SiteHeader({ user, demo }: SiteHeaderProps) {
   const pathname = usePathname();
   const [, startTransition] = useTransition();
   const current = getActiveNavItem(pathname);
@@ -56,22 +55,7 @@ export function SiteHeader({ user, demoMode = false }: SiteHeaderProps) {
       <span className="truncate text-sm font-medium">
         {current?.title ?? APP_NAME}
       </span>
-      {demoMode && (
-        <Tooltip>
-          {/* A real button so the explanation is reachable by keyboard too. */}
-          <TooltipTrigger
-            className={cn(
-              badgeVariants({ variant: "secondary" }),
-              "hidden cursor-default sm:inline-flex"
-            )}
-          >
-            Demo data
-          </TooltipTrigger>
-          <TooltipContent>
-            Sample data for exploring the app. Changes aren&apos;t saved.
-          </TooltipContent>
-        </Tooltip>
-      )}
+      {demo && <DemoNotice changed={demo.changed} />}
       <div className="ml-auto flex items-center gap-2">
         <ThemeToggle />
         {user ? (

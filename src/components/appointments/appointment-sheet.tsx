@@ -1,0 +1,385 @@
+"use client";
+
+import { useCallback, useEffect, useState, useTransition } from "react";
+import Link from "next/link";
+import { CalendarClock, Mail, Phone, RotateCcw } from "lucide-react";
+
+import { HistoryList } from "@/components/appointments/history-list";
+import { MoveForm } from "@/components/appointments/move-form";
+import { StatusBadge } from "@/components/appointments/status";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { FormError } from "@/components/shared/form-error";
+import { FormField } from "@/components/shared/form-field";
+import { useNow, useTimeZone } from "@/components/shared/salon-clock";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  loadAppointment,
+  saveAppointmentNote,
+  updateAppointmentStatus,
+  type ActionResult,
+  type AppointmentDetails,
+} from "@/features/appointments/actions";
+import { isOpenStatus } from "@/features/appointments/constants";
+import type { BookingOptions } from "@/features/appointments/options";
+import { attempt } from "@/lib/attempt";
+import { formatDay, formatDuration, formatMoney, formatTimeRange } from "@/lib/format";
+import { todayIn, toZoned } from "@/lib/time";
+import type { AppointmentStatus, AppointmentWithRelations } from "@/types";
+
+type AppointmentSheetProps = {
+  appointmentId: string | null;
+  /** What the page already knows, shown while the rest loads. */
+  known: AppointmentWithRelations | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  options: BookingOptions;
+  onMoved: (appointment: AppointmentWithRelations, to: { date: string }) => void;
+};
+
+export function AppointmentSheet({
+  appointmentId,
+  known,
+  open,
+  onOpenChange,
+  options,
+  onMoved,
+}: AppointmentSheetProps) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+        {appointmentId && (
+          <Appointment
+            key={appointmentId}
+            id={appointmentId}
+            known={known}
+            options={options}
+            onMoved={onMoved}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Appointment({
+  id,
+  known,
+  options,
+  onMoved,
+}: {
+  id: string;
+  known: AppointmentWithRelations | null;
+} & Pick<AppointmentSheetProps, "options" | "onMoved">) {
+  const [details, setDetails] = useState<Partial<AppointmentDetails> & ActionResult>({});
+  const [moving, setMoving] = useState(false);
+
+  const load = useCallback(async () => {
+    const result = await attempt(loadAppointment(id));
+    // Keep showing what was there if a later refresh fails.
+    setDetails((before) => (result.error ? { ...before, error: result.error } : result));
+  }, [id]);
+  useEffect(() => {
+    let current = true;
+    void attempt(loadAppointment(id)).then((result) => current && setDetails(result));
+    return () => {
+      current = false;
+    };
+  }, [id]);
+
+  const appointment = details.appointment ?? known;
+  if (!appointment) {
+    return (
+      <SheetHeader>
+        <SheetTitle>Appointment</SheetTitle>
+        {details.error ? (
+          <div role="alert" className="flex flex-col items-start gap-2">
+            <p>{details.error}</p>
+            <RetryButton onClick={load} />
+          </div>
+        ) : (
+          <SheetDescription render={<div />} className="flex flex-col gap-2">
+            <span className="sr-only">Loading the appointment</span>
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-4 w-32" />
+          </SheetDescription>
+        )}
+      </SheetHeader>
+    );
+  }
+
+  if (moving) {
+    return (
+      <>
+        <SheetHeader className="border-b pr-12">
+          <SheetTitle>Move {appointment.customer.name}&apos;s appointment</SheetTitle>
+          <SheetDescription>{appointment.service.name}</SheetDescription>
+        </SheetHeader>
+        <div className="p-4">
+          <MoveForm
+            appointment={appointment}
+            options={options}
+            onCancel={() => setMoving(false)}
+            onMoved={(to) => {
+              setMoving(false);
+              void load();
+              onMoved(appointment, to);
+            }}
+          />
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Summary appointment={appointment} />
+      <Actions appointment={appointment} onChanged={load} onMove={() => setMoving(true)} />
+      <Notes key={appointment.staffNote} appointment={appointment} onSaved={load} />
+      <section aria-labelledby="appointment-history" className="flex flex-col gap-3 border-t p-4">
+        <h3 id="appointment-history" className="font-medium">
+          History
+        </h3>
+        {details.events ? (
+          <HistoryList events={details.events} team={options.team} />
+        ) : details.error ? (
+          <div role="alert" className="flex flex-col items-start gap-2 text-sm">
+            <p>{details.error}</p>
+            <RetryButton onClick={load} />
+          </div>
+        ) : (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">Loading history</span>
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-4 w-56" />
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function RetryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={onClick}>
+      <RotateCcw data-icon="inline-start" />
+      Try again
+    </Button>
+  );
+}
+
+function Summary({ appointment }: { appointment: AppointmentWithRelations }) {
+  const timeZone = useTimeZone();
+  const { customer, service, staff, startsAt, endsAt, price } = appointment;
+  const { date } = toZoned(Date.parse(startsAt), timeZone);
+  const length = (Date.parse(endsAt) - Date.parse(startsAt)) / 60_000;
+  const phone = appointment.contactPhone ?? customer.phone;
+  // What they typed when booking, when it isn't how they are known here.
+  const alias =
+    appointment.contactName && appointment.contactName !== customer.name
+      ? appointment.contactName
+      : null;
+
+  return (
+    <SheetHeader className="gap-4">
+      <div className="flex flex-col items-start gap-2 pr-10">
+        <StatusBadge status={appointment.status} />
+        <SheetTitle className="text-xl font-semibold tracking-tight">
+          <Link
+            href={`/customers/${customer.id}`}
+            className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {customer.name}
+          </Link>
+        </SheetTitle>
+        {alias && <p className="text-muted-foreground">Booked as {alias}</p>}
+      </div>
+      <SheetDescription render={<div />} className="text-foreground">
+        <p className="text-base font-medium">{formatDay(date, "full")}</p>
+        <p className="text-base">{formatTimeRange(startsAt, endsAt, timeZone)}</p>
+        <p className="mt-2">
+          {service.name} with {staff.name}
+        </p>
+        <p className="text-muted-foreground">
+          {formatDuration(length)}, {formatMoney(price)}
+          {appointment.staffRequested === false && ". They were happy with anyone."}
+          {appointment.staffRequested === true && `. They asked for ${staff.name}.`}
+        </p>
+      </SheetDescription>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {phone && (
+          <a className="inline-flex items-center gap-1.5 underline underline-offset-4" href={`tel:${phone}`}>
+            <Phone className="size-4 text-muted-foreground" aria-hidden />
+            {phone}
+          </a>
+        )}
+        {customer.email && (
+          <a
+            className="inline-flex min-w-0 items-center gap-1.5 underline underline-offset-4"
+            href={`mailto:${customer.email}`}
+          >
+            <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{customer.email}</span>
+          </a>
+        )}
+      </div>
+    </SheetHeader>
+  );
+}
+
+type StatusAction = {
+  status: AppointmentStatus;
+  label: string;
+  variant: "default" | "outline";
+};
+
+/** What can be done next, most likely first. */
+function nextSteps(status: AppointmentStatus, dayHasCome: boolean): StatusAction[] {
+  const outcomes: StatusAction[] = [
+    { status: "completed", label: "Mark completed", variant: "default" },
+    { status: "no-show", label: "Mark as no-show", variant: "outline" },
+  ];
+  switch (status) {
+    case "pending":
+      return [
+        { status: "confirmed", label: "Confirm", variant: "default" },
+        ...(dayHasCome ? outcomes.map((step) => ({ ...step, variant: "outline" as const })) : []),
+      ];
+    case "confirmed":
+      return dayHasCome ? outcomes : [];
+    default:
+      return [{ status: "confirmed", label: "Put back to confirmed", variant: "outline" }];
+  }
+}
+
+function Actions({
+  appointment,
+  onChanged,
+  onMove,
+}: {
+  appointment: AppointmentWithRelations;
+  onChanged: () => Promise<void>;
+  onMove: () => void;
+}) {
+  const timeZone = useTimeZone();
+  const now = useNow();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<{ message: string } | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  const { status, customer } = appointment;
+  const open = isOpenStatus(status);
+  const dayHasCome =
+    toZoned(Date.parse(appointment.startsAt), timeZone).date <= todayIn(timeZone, now);
+  const ending = status === "pending" ? "Decline" : "Cancel appointment";
+
+  function apply(next: AppointmentStatus) {
+    setError(null);
+    startTransition(async () => {
+      const result = await attempt(updateAppointmentStatus(appointment.id, next));
+      if (result.error) setError({ message: result.error });
+      await onChanged();
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-3 border-t p-4" aria-busy={pending}>
+      <FormError error={error} />
+      <div className="flex flex-wrap gap-2">
+        {nextSteps(status, dayHasCome).map((step) => (
+          <Button
+            key={step.status}
+            variant={step.variant}
+            disabled={pending}
+            onClick={() => apply(step.status)}
+          >
+            {step.label}
+          </Button>
+        ))}
+        {open && (
+          <>
+            <Button variant="outline" disabled={pending} onClick={onMove}>
+              <CalendarClock data-icon="inline-start" />
+              Move
+            </Button>
+            <Button variant="destructive" disabled={pending} onClick={() => setCancelling(true)}>
+              {ending}
+            </Button>
+          </>
+        )}
+      </div>
+      <ConfirmDialog
+        open={cancelling}
+        onOpenChange={setCancelling}
+        title={`${ending === "Decline" ? "Decline" : "Cancel"} ${customer.name}'s appointment?`}
+        description="The time opens up for someone else. The appointment stays in their history."
+        confirmLabel={ending}
+        dismissLabel="Keep it"
+        onConfirm={async () => {
+          const result = await updateAppointmentStatus(appointment.id, "cancelled");
+          await onChanged();
+          return result;
+        }}
+      />
+    </div>
+  );
+}
+
+function Notes({
+  appointment,
+  onSaved,
+}: {
+  appointment: AppointmentWithRelations;
+  onSaved: () => Promise<void>;
+}) {
+  const [note, setNote] = useState(appointment.staffNote ?? "");
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<{ message?: string }>();
+  const changed = note.trim() !== (appointment.staffNote ?? "");
+
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    setError(undefined);
+    startTransition(async () => {
+      const result = await attempt(saveAppointmentNote(appointment.id, note));
+      if (result.error) setError({ message: result.error });
+      else await onSaved();
+    });
+  }
+
+  return (
+    <section aria-label="Notes" className="flex flex-col gap-4 border-t p-4">
+      {appointment.customerNote && (
+        <div className="flex flex-col gap-1">
+          <h3 className="font-medium">From the customer</h3>
+          <p className="text-pretty break-words whitespace-pre-line">{appointment.customerNote}</p>
+        </div>
+      )}
+      <form onSubmit={save} className="flex flex-col items-start gap-2">
+        <FormField label="Your note" hint="Only your team sees this." error={error}>
+          {(field) => (
+            <Textarea
+              {...field}
+              value={note}
+              rows={2}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
+        </FormField>
+        {changed && (
+          <Button type="submit" size="sm" disabled={pending}>
+            {pending ? "Saving…" : "Save note"}
+          </Button>
+        )}
+      </form>
+    </section>
+  );
+}

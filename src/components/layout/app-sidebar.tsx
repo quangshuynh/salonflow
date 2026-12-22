@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 
 import { BrandLogo } from "@/components/shared/brand-logo";
 import {
@@ -24,7 +25,14 @@ import {
   isNavItemActive,
 } from "@/lib/constants";
 
-export function AppSidebar() {
+export function AppSidebar({
+  salonName,
+  bookingHref,
+}: {
+  salonName: string;
+  /** The page customers book on, while it is open to them. */
+  bookingHref: string | null;
+}) {
   const pathname = usePathname();
   const isActive = (href: string) => isNavItemActive(href, pathname);
 
@@ -38,9 +46,7 @@ export function AppSidebar() {
               <BrandLogo size={32} decorative />
               <div className="grid flex-1 text-left leading-tight">
                 <span className="truncate font-semibold">{APP_NAME}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  Salon management
-                </span>
+                <span className="truncate text-xs text-muted-foreground">{salonName}</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -80,6 +86,19 @@ export function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
+          {bookingHref && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip="Booking page"
+                render={<a href={bookingHref} target="_blank" rel="noreferrer" />}
+              >
+                <ExternalLink />
+                <span>
+                  Booking page<span className="sr-only"> (opens in a new tab)</span>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip={SETTINGS_NAV.title}
