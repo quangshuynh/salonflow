@@ -74,7 +74,9 @@ insert into test.matrix (tbl, col, readable, writable) values
   ('business_closures', 'reason', true, true),
   ('staff_time_off', 'reason', true, true),
   ('appointment_events', 'actor', true, false),
-  ('notifications', 'problem', true, false);
+  ('notifications', 'problem', true, false),
+  ('subscriptions', 'plan', true, false),
+  ('account_closures', 'delete_after', true, false);
 grant select on test.matrix to anon, authenticated;
 
 -- Tables keyed by something other than business_id, covered by hand below.
@@ -113,6 +115,8 @@ begin
       values (biz, c, s, v, '2026-06-01 10:00+00', '2026-06-01 11:00+00') returning id into a;
     insert into notifications (business_id, appointment_id, kind, starts_at)
       values (biz, a, 'booked', '2026-06-01 10:00+00');
+    -- Its subscription came with it.
+    insert into account_closures (business_id, delete_after) values (biz, now() + interval '30 days');
   end loop;
 end
 $$;

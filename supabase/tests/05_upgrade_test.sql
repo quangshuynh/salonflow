@@ -31,6 +31,13 @@ select test.ok(not (select online_booking_enabled from businesses),
 select test.ok((select slug from businesses) is null,
   'upgrade: an existing business is not given a public address');
 
+-- ── A plan ───────────────────────────────────────────────────────────────
+
+select test.eq((select plan from subscriptions), 'preview',
+  'upgrade: an existing business is on the free preview');
+select test.ok((select staff_limit from subscriptions) is null,
+  'upgrade: which doesn''t limit the team it already has');
+
 -- ── Behaviour the salon already relied on ────────────────────────────────
 
 select test.eq((select count(*) from business_hours), 7::bigint,
