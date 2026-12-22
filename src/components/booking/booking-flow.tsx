@@ -200,8 +200,8 @@ export function BookingFlow({
   );
   const summary = service && (
     <>
-      <p className="truncate font-medium">{service.name}</p>
-      <p className="truncate text-muted-foreground">
+      <p className="line-clamp-2 font-medium text-pretty">{service.name}</p>
+      <p className="text-pretty text-muted-foreground">
         {startsAt && zoned
           ? `${formatDay(zoned.date)} at ${formatTime(startsAt, salon.timeZone)}`
           : `${formatDuration(service.durationMin)}, ${formatMoney(service.price)}`}
@@ -342,7 +342,7 @@ export function BookingFlow({
               )}
             </section>
             <Terms salon={salon} startsAt={startsAt} />
-            <StepActions summary={summary}>
+            <StepActions>
               <Button size="touch" disabled={pending} onClick={book}>
                 {salon.autoConfirm
                   ? pending

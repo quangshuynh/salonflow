@@ -33,6 +33,33 @@ for (const width of WIDTHS) {
       });
     }
 
+    test("every step of a booking, and changing it", async ({ page }) => {
+      const step = async (heading: RegExp) => {
+        await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+        await expectToFit(page);
+      };
+      await page.goto("/book/glow-and-co");
+      await page.getByRole("link", { name: /Blowout & Style/ }).click();
+      await step(/Who would you like/);
+      // The longest name on the menu, which only one person does.
+      await page.goBack();
+      await page.getByRole("link", { name: /Men's Cut & Beard Trim/ }).click();
+      await step(/When suits you/);
+      await page.getByRole("radio", { name: /M$/ }).last().check({ force: true });
+      await expectToFit(page);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await step(/Your details/);
+      await page.getByLabel("Name").fill("Maximiliana Featherstonehaugh");
+      await page.getByLabel("Email").fill("maximiliana.featherstonehaugh@example.com");
+      await page.getByLabel("Phone").fill("(555) 010-4411");
+      await page.getByRole("button", { name: "Review booking" }).click();
+      await step(/Check your appointment/);
+      await page.getByRole("button", { name: "Request appointment" }).click();
+      await step(/Request sent/);
+      await page.getByRole("link", { name: "Change time" }).click();
+      await step(/Change your appointment/);
+    });
+
     test("one customer and one member of staff", async ({ page }) => {
       for (const path of ["/customers", "/staff"]) {
         await page.goto(path);
