@@ -21,237 +21,175 @@
   />
 </p>
 
-SalonFlow is a salon-management SaaS application for scheduling appointments,
-managing customers, staff, and services, and tracking business performance from
-one dashboard.
+SalonFlow runs a salon's day. Customers book on the salon's own page, every
+appointment lands on one calendar, and the owner manages customers, staff,
+services and takings from the same place.
 
-**Status:** The full product UI and workflows are implemented, and run either
-on realistic demo data or on authenticated Supabase persistence with
-tenant isolation enforced by PostgreSQL row-level security. Customers and
-Appointments are the slices with automated proof of that boundary; see
-[docs/supabase-setup.md](docs/supabase-setup.md).
+**Status:** the whole path works with a real database, from a customer's first
+visit to the owner's reports. It has not been launched: no email is sent to
+anyone yet, nothing can be bought, and each salon has one sign-in. See
+[what exists and what doesn't](docs/audit.md) and
+[what launching takes](docs/launch-checklist.md).
+
+## One booking, start to finish
+
+A customer books on their phone. They pick a service, a person or anyone, and a
+time that is really free, and need no account.
 
 <p align="center">
-  <img
-    src="docs/images/salonflow-promo.gif"
-    alt="SalonFlow product tour: dashboard, calendar booking, customers, staff, services, and revenue reports, shown on demo data"
-    width="900"
-  />
+  <img src="docs/images/booking-1-service.png" alt="The salon's booking page: its description, opening hours, address, and a menu with prices and durations" width="200" />
+  <img src="docs/images/booking-2-time.png" alt="Four weeks of days to choose from, and the free times on the chosen day" width="200" />
+  <img src="docs/images/booking-3-review.png" alt="The appointment to check before sending it: service, person, day, time, price and contact details" width="200" />
+  <img src="docs/images/booking-4-sent.png" alt="The request is sent, and the time is held until the salon answers. Buttons to change the time or cancel" width="200" />
 </p>
-<p align="center"><em>A 20-second tour of the app, recorded on built-in demo data</em></p>
 
-## Features
+This salon answers each request itself, so it shows up on the dashboard. Others
+confirm by themselves.
 
-- Dashboard with daily scheduling and business metrics
-- Calendar and appointment management
-- Customer profiles and visit history
-- Staff and service management
-- Revenue and service-performance reporting
-- Responsive marketing and application interfaces
-- Built-in demo mode with realistic, date-aware mock data
-- Supabase schema groundwork for multi-tenant persistence and row-level security
+<p align="center">
+  <img src="docs/images/dashboard-overview.png" alt="The dashboard: six requests to answer, today's figures, the schedule and how busy each person is" width="900" />
+</p>
 
-## Stack
+Confirmed, it is on the calendar with everyone else's.
 
-- [Next.js 16](https://nextjs.org) — App Router and Turbopack
-- TypeScript
-- Tailwind CSS 4
-- [shadcn/ui](https://ui.shadcn.com) — Nova style, built on Base UI
-- React Hook Form + Zod
-- Recharts
-- Supabase — PostgreSQL and authentication
-- Vitest
+<p align="center">
+  <img src="docs/images/calendar-day.png" alt="One day on the calendar, a column for each person, with breaks, days off and the current time" width="900" />
+</p>
 
-## Getting started
+The owner opens it to see who, what and how it came about, and marks it
+completed, moves it or calls it off.
 
-Install dependencies and start the development server:
+<p align="center">
+  <img src="docs/images/appointment-panel.png" alt="An appointment beside the calendar: contact details, the customer's note, actions and history" width="900" />
+</p>
+
+And it counts: in the customer's history, and in the reports.
+
+<p align="center">
+  <img src="docs/images/customer-history.png" alt="The customer's page: one visit, forty dollars spent, and the completed appointment" width="440" />
+  <img src="docs/images/reports-overview.png" alt="Reports: takings by day compared with the four weeks before, no-shows and the share booked online" width="440" />
+</p>
+
+`npm run pictures` takes all of these again from the demo.
+
+## What it does
+
+**For customers**
+- A page for each salon at `/book/<name>`, with its colour, hours, address and menu
+- Real openings, for one person or anyone available, on the salon's own clock
+- Booking without an account; moving, cancelling and adding to a calendar from a
+  private link
+- Made for a phone and a thumb first, and for keyboards and screen readers
+
+**For the salon**
+- Calendar by day and by week, with a warning before booking over a break, a day
+  off or somebody else
+- Requests to answer, statuses, notes, and a record of who changed what
+- Customers with their visits, spending and no-shows
+- Staff with their own hours, breaks, time off and services
+- Reports for 7, 28 or 90 days, against the stretch before
+- Hours, closed days, booking rules, and what the emails will say
+- All records as files, and closing the account
+
+**Underneath**
+- No double bookings, however many people press the button at the same moment
+- One salon can't see or touch another's records: PostgreSQL refuses it, not the
+  screen
+- Daylight saving time, handled the same way by the app and the database
+
+## Trying it
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open `http://localhost:3000` for the marketing site or
-`http://localhost:3000/dashboard` for the application.
+Open http://localhost:3000 for the front page,
+http://localhost:3000/book/glow-and-co to book as a customer, and
+http://localhost:3000/dashboard for the salon's side.
 
-The application runs on built-in mock data by default, so no external
-services or environment configuration are required to explore the
-current product.
+That is the demo: a made-up salon that needs no account, database or settings.
+Bookings made there are kept in your browser for three days, so you can follow
+one from the booking page to the reports. `npm run demo` serves the same as a
+production build.
 
-### Demo mode
+| To | Read |
+| --- | --- |
+| Run it with a real database on your machine | [docs/local-stack.md](docs/local-stack.md) |
+| Connect a hosted Supabase project | [docs/supabase-setup.md](docs/supabase-setup.md) |
+| Change how times are offered or booked | [docs/scheduling.md](docs/scheduling.md) |
+| Connect an email provider | [docs/notifications.md](docs/notifications.md) |
+| Manage plans, exports and closed accounts | [docs/accounts.md](docs/accounts.md) |
+| See what is left before launch | [docs/launch-checklist.md](docs/launch-checklist.md) |
+| Pick up the next piece of work | [docs/roadmap.md](docs/roadmap.md) |
 
-To explicitly use the demo experience while keeping Supabase configured,
-add the following to `.env.local`:
+## Built with
 
-``` env
-NEXT_PUBLIC_DEMO_MODE=true
-```
+[Next.js 16](https://nextjs.org) (App Router, Turbopack), React 19 and
+TypeScript; Tailwind CSS 4 and [shadcn/ui](https://ui.shadcn.com) on Base UI;
+React Hook Form and Zod; Recharts; Supabase for PostgreSQL and sign-in; Vitest
+and Playwright.
 
-Demo mode uses the built-in mock data and skips Supabase authentication.
-The dashboard header shows a "Demo data" badge while it is active, so the
-interface makes clear up front that changes are not persisted.
+## How it is put together
 
-Remove the setting or change it to `false` to use the configured
-Supabase integration.
-
-Mock dates are generated relative to the current day so the dashboard
-and screenshots continue to show a realistic schedule.
-
-## Screenshots
-
-### Marketing site
-
-<p align="center"> <img src="docs/images/marketing-home.png" alt="SalonFlow marketing homepage" width="900" /> </p> <p align="center"> <em>Public marketing homepage</em> </p>
-
-### Dashboard
-
-<p align="center"> <img src="docs/images/dashboard-overview.png" alt="SalonFlow dashboard overview with today's schedule and top services" width="900" /> </p> <p align="center"> <em>Dashboard with today's schedule and business overview</em> </p>
-
-### Calendar
-
-<p align="center"> <img src="docs/images/calendar-week.png" alt="SalonFlow calendar showing scheduled appointments" width="900" /> </p> <p align="center"> <em>Weekly calendar and appointment planning</em> </p>
-
-### Customers
-
-<p align="center"> <img src="docs/images/customers-list.png" alt="SalonFlow customer management screen" width="900" /> </p> <p align="center"> <em>Customer management</em> </p>
-
-### Reports
-
-<p align="center"> <img src="docs/images/reports-overview.png" alt="SalonFlow reports showing revenue and service performance" width="900" /> </p> <p align="center"> <em>Revenue and service-performance reporting</em> </p>
-
-## Architecture
-
-SalonFlow separates page composition, reusable UI, domain logic,
-validation, and data access so the application can move from demo data
-to persistent storage without coupling business logic directly to page
-components.
-
-``` text
+```text
 src/
   app/
-    (marketing)/    Public marketing site
-    (dashboard)/    Dashboard, calendar, appointments,
-                    customers, staff, services, reports, settings
-
-  components/       UI organized by domain
-    ui/             Generated shadcn/ui components
-
-  features/         Domain queries, constants, and builders
-  lib/              Clients, validation, mock data, and utilities
-  types/            Shared domain types
-
+    (marketing)/    Front page
+    (auth)/         Sign in, sign up, reset a password
+    (dashboard)/    The salon's side
+    book/           The salon's public page
+    booking/        One booking, opened by its private link
+  components/       UI by domain; ui/ holds the shadcn/ui parts
+  features/         Queries, actions and rules by domain
+  lib/              Time, formatting, database clients, validation
 supabase/
-  migrations/       PostgreSQL schema, multi-tenancy, and RLS
+  migrations/       Schema, policies and booking rules
+  tests/            SQL suites
+tests/              Against a real database and the local stack
+e2e/                Whole workflows in a browser
 ```
 
-Pages compose the application using domain components and
-`features/*/queries.ts`; data-access and business logic stay outside
-page components.
+Pages put components together. Reading, writing and rules live in `features/`,
+and each `queries.ts` decides in one place whether to use the demo's data or
+Supabase. A read that fails is shown as a failure, never replaced with demo data.
 
-### Data layer
+A signed-in user's salon is read from their own `profiles` row, never taken from
+the browser, and row-level security applies to every table. Rows refer to each
+other by `(business_id, id)`, so that an appointment can't point at another
+salon's customer. The booking page's visitors have no access to any table, only
+to six functions that do what a customer may do
+([more](docs/scheduling.md#what-a-stranger-can-do)).
 
-Each `features/*/queries.ts` module decides its data source once, at the
-boundary: deterministic mock data when Supabase is unconfigured or demo
-mode is on, and live Supabase otherwise. Domain components never see the
-difference, and a failed production read is never quietly replaced with
-mock data.
+## Checking it
 
-With Supabase configured, the production path runs end to end:
+| Command | What it proves | Needs |
+| --- | --- | --- |
+| `npm run lint` | Style and common mistakes | |
+| `npm test` | Rules, queries and actions, one at a time | |
+| `npm run build` | Types, and that it builds | |
+| `npm run test:db` | Policies, constraints and booking functions in PostgreSQL, including an upgrade with rows in it | Docker |
+| `npm run test:integration` | The app and the database offer the same times around clock changes; bookings at the same moment | Docker |
+| `npm run test:e2e` | The demo in a browser: a booking end to end, keyboard, accessibility, five screen widths | Chrome |
+| `npm run test:stack` | Three salons that can't reach each other, through the real API | [Local stack](docs/local-stack.md) |
+| `npm run test:e2e:stack` | Booking, managing, signing up and recovering from failures, with a real database | Local stack, Chrome |
 
-``` text
-authenticate
-    ↓
-resolve tenant from the caller's own profile row
-    ↓
-read / mutate domain data
-    ↓
-persist to PostgreSQL
-    ↓
-enforce tenant boundaries with RLS
-    ↓
-reload with the same correct state
-```
+CI runs all of them on every pull request. The two browser suites build into
+`.next`, so run one at a time.
 
-Tenant resolution never trusts a client-supplied identifier — it is read
-from the signed-in user's `profiles` row, which RLS restricts to
-`auth.uid()`. Cross-tenant reads and writes are rejected by PostgreSQL,
-not by application filtering, and appointments reference their customer,
-staff member, and service by `(business_id, id)` so a cross-tenant link
-cannot be created even by a caller that bypasses RLS entirely.
+## Limitations
 
-## Validation
+- **No email reaches a customer**, and no payment can be taken. Neither has a
+  provider, and the app says so where it matters.
+- **One sign-in for each salon.** No invitations or roles yet.
+- **English, US dollars, AM and PM.** Hours can't run past midnight.
+- **Tried in Chrome**, on emulated phones; not yet on real devices or with screen
+  readers.
 
-Forms use React Hook Form and Zod for structured input handling and
-validation.
+The full list is in the [audit](docs/audit.md#known-limitations).
 
-Keeping validation separate from page components makes domain rules
-easier to reuse as the persistent Supabase data path is completed.
+## Working on it
 
-## Testing and CI
-
-The project uses Vitest for application-level tests, and plain SQL suites
-for anything that claims a database guarantee.
-
-Tenant isolation is not asserted against a mock. `npm run test:db` starts
-a throwaway PostgreSQL container, applies the real migrations in order,
-and runs the policies through both tenants as the `authenticated` role —
-covering scoped reads, refused cross-tenant writes, the derived
-`customer_stats` view, unauthenticated access, and the invariants that
-must hold even for a caller RLS does not constrain. The appointment suites
-add cross-tenant customer, staff, and service references on insert and
-update, all-or-nothing rollback of rejected writes, callers with no tenant,
-and a re-read of committed rows from a fresh connection. The container is
-removed afterwards. Docker is the only requirement; set `DATABASE_URL` to
-run against an existing database instead.
-
-Run the checks locally with:
-
-``` sh
-npm run lint
-npm test
-npm run build
-npm run test:db
-```
-
-## Scripts
-
-  Command                What it does
-  ---------------------- ----------------------------------------------
-  `npm run dev`          Start the development server with hot reload
-  `npm run build`        Create the production build
-  `npm run lint`         Run ESLint
-  `npm test`             Run automated tests
-  `npm run test:watch`   Run tests in watch mode
-  `npm run test:db`      Run the SQL/RLS suites against real PostgreSQL
-
-## Current limitations
-
-SalonFlow is not presented as a production-ready SaaS product yet.
-
-Authentication, persistence, and RLS-enforced tenant isolation are
-implemented across the domains, but Customers and Appointments are the
-only slices with automated evidence behind those claims end to end,
-including a query-failure state and mutation results that distinguish a
-blocked cross-tenant write from a successful one. Staff, services,
-settings, and reports share the same schema, policies, and query
-conventions; they have not been verified to the same standard.
-
-Application tests exercise the server actions against a stubbed Supabase
-client, and the SQL suites exercise the database directly; nothing yet
-runs the app against a live PostgREST, so the embedded-relation query
-shape is covered only by the SQL equivalent. Appointment start times are
-parsed in the server's time zone.
-
-Extending that standard one domain at a time is the next milestone,
-rather than expanding the product with additional surface-area features.
-
-## Development workflow
-
-Development follows:
-
-``` text
-main ← dev ← feature/*
-```
-
-Feature work is developed on focused branches and merged through pull
-requests into `dev` before reaching `main`.
+Work happens on `feature/*` branches and reaches `main` through a pull request.
+Commits read `feat:`, `fix:`, `test:`, `docs:`, `refactor:` or `chore:` and say
+what changes for whoever uses it.
