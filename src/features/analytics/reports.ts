@@ -1,163 +1,285 @@
-import "server-only";
-
-import { isSameLocalDay } from "@/features/appointments/helpers";
-import { getAppointmentsWithRelations } from "@/features/appointments/queries";
-import { getStaff } from "@/features/staff/queries";
-import { getSupabaseEnv } from "@/lib/db/env";
-import type { AppointmentWithRelations, Service, StaffMember } from "@/types";
-
-export type DailyPerformance = {
-  /** ISO date at local noon, safe to format in any timezone. */
-  date: string;
-  revenue: number;
-  appointments: number;
-};
+import { workingTime } from "@/features/scheduling/availability";
+import type { SalonSchedule } from "@/features/scheduling/types";
+import {
+  addDays,
+  MINUTE_MS,
+  toZoned,
+  todayIn,
+  zonedToInstant,
+  type LocalDate,
+} from "@/lib/time";
+import type { AppointmentWithRelations, StaffMember } from "@/types";
 
 /**
- * Deterministic pseudo-random in [0, 1) from an integer seed, so the mock
- * series is stable across renders (no SSR/client drift).
+ * What the numbers mean, in one place:
+ *  - revenue is what completed visits were charged when they were booked, so
+ *    changing a price later doesn't rewrite the past
+ *  - a visit belongs to the salon's own date
+ *  - a visit still to come is neither completed nor missed, so it is left out
+ *    of the rate
  */
-function seededNoise(seed: number): number {
-  const x = Math.sin(seed) * 10_000;
-  return x - Math.floor(x);
-}
 
-/** Sun..Sat demand curve — salons peak Fri/Sat, slow early week. */
-const WEEKDAY_FACTOR = [0.35, 0.55, 0.7, 0.75, 0.9, 1.15, 1.3];
-
-function trailingDays(days: number): Date[] {
-  const result: Date[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const day = new Date();
-    day.setHours(12, 0, 0, 0);
-    day.setDate(day.getDate() - i);
-    result.push(day);
-  }
-  return result;
-}
-
-/** Demo-mode series: plausible synthetic history. */
-function getMockDailyPerformance(days: number): DailyPerformance[] {
-  return trailingDays(days).map((day) => {
-    const dayIndex = Math.floor(day.getTime() / 86_400_000);
-    const demand = 0.8 + seededNoise(dayIndex) * 0.4;
-    const appointments = Math.round(
-      10 * WEEKDAY_FACTOR[day.getDay()] * demand
-    );
-    const avgTicket = 55 + seededNoise(dayIndex * 7) * 30;
-    return {
-      date: day.toISOString(),
-      revenue: Math.round(appointments * avgTicket),
-      appointments,
-    };
-  });
-}
-
-/** Live mode: aggregate completed appointments per trailing day. */
-function aggregateDailyPerformance(
-  appointments: AppointmentWithRelations[],
-  days: number
-): DailyPerformance[] {
-  return trailingDays(days).map((day) => {
-    const completed = appointments.filter(
-      (a) =>
-        a.status === "completed" && isSameLocalDay(new Date(a.startsAt), day)
-    );
-    return {
-      date: day.toISOString(),
-      revenue: completed.reduce((sum, a) => sum + a.service.price, 0),
-      appointments: completed.length,
-    };
-  });
-}
-
-export async function getDailyPerformance(
-  days = 28
-): Promise<DailyPerformance[]> {
-  if (!getSupabaseEnv()) return getMockDailyPerformance(days);
-  const appointments = await getAppointmentsWithRelations();
-  return aggregateDailyPerformance(appointments, days);
-}
-
-export type ReportSummary = {
+export type Totals = {
   revenue: number;
-  appointments: number;
-  avgTicket: number;
-  /** Share of finished appointments that were completed (vs cancelled/no-show). */
-  completionRate: number;
+  completed: number;
+  cancelled: number;
+  noShows: number;
+  /** Null until something has been completed. */
+  averageTicket: number | null;
+  /** Completed as a share of everything finished; null until something has. */
+  completionRate: number | null;
+  /** Completed visits that were booked online. */
+  online: number;
 };
 
-export async function getReportSummary(days = 28): Promise<ReportSummary> {
-  const series = await getDailyPerformance(days);
-  const revenue = series.reduce((sum, day) => sum + day.revenue, 0);
-  const appointments = series.reduce((sum, day) => sum + day.appointments, 0);
+export type DailyPerformance = {
+  date: LocalDate;
+  revenue: number;
+  /** Completed visits. */
+  appointments: number;
+};
 
-  const finished = (await getAppointmentsWithRelations()).filter((a) =>
-    ["completed", "cancelled", "no-show"].includes(a.status)
-  );
-  const completed = finished.filter((a) => a.status === "completed").length;
+export type ServicePerformance = {
+  id: string;
+  name: string;
+  bookings: number;
+  revenue: number;
+};
 
+export type StaffPerformance = {
+  member: StaffMember;
+  bookings: number;
+  revenue: number;
+  /** Time taken by completed and upcoming appointments. */
+  bookedMin: number;
+  /** Time they were there to be booked: hours, less breaks and leave. */
+  workingMin: number;
+};
+
+export type Report = {
+  from: LocalDate;
+  to: LocalDate;
+  totals: Totals;
+  /** The same number of days before, or null if nothing happened then. */
+  previous: Totals | null;
+  daily: DailyPerformance[];
+  services: ServicePerformance[];
+  staff: StaffPerformance[];
+};
+
+/** How many days a report can cover. Whole weeks, so every weekday counts equally. */
+export const REPORT_PERIODS = [7, 28, 91] as const;
+export type ReportDays = (typeof REPORT_PERIODS)[number];
+
+/**
+ * The last `days` days, today included, and the same number before them. Today
+ * is rarely over, so the earlier stretch stops at the same time of day.
+ */
+export function reportPeriod(now: number, days: ReportDays, timeZone: string) {
+  const { minutes } = toZoned(now, timeZone);
+  const today = todayIn(timeZone, now);
+  const from = addDays(today, 1 - days);
+  const previousTo = addDays(today, -days);
   return {
-    revenue,
-    appointments,
-    avgTicket: appointments > 0 ? revenue / appointments : 0,
-    completionRate: finished.length > 0 ? completed / finished.length : 1,
+    from,
+    start: zonedToInstant(from, 0, timeZone),
+    end: zonedToInstant(addDays(today, 1), 0, timeZone),
+    previousFrom: addDays(from, -days),
+    previousTo,
+    previousStart: zonedToInstant(addDays(from, -days), 0, timeZone),
+    previousEnd: zonedToInstant(previousTo, minutes, timeZone),
   };
 }
 
-export type ServicePerformanceAllTime = {
-  service: Service;
-  bookings: number;
-  revenue: number;
-};
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+const priceOf = (appointments: AppointmentWithRelations[]) =>
+  // In cents, so a long list of prices doesn't drift.
+  sum(appointments.map(({ price }) => Math.round(price * 100))) / 100;
+const withStatus = (
+  appointments: AppointmentWithRelations[],
+  ...statuses: AppointmentWithRelations["status"][]
+) => appointments.filter(({ status }) => statuses.includes(status));
 
-export async function getTopServices(
-  limit = 5
-): Promise<ServicePerformanceAllTime[]> {
-  const byService = new Map<string, ServicePerformanceAllTime>();
-
-  for (const appointment of await getAppointmentsWithRelations()) {
-    if (appointment.status === "cancelled" || appointment.status === "no-show") {
-      continue;
-    }
-    const entry = byService.get(appointment.service.id) ?? {
-      service: appointment.service,
-      bookings: 0,
-      revenue: 0,
-    };
-    entry.bookings += 1;
-    entry.revenue += appointment.service.price;
-    byService.set(appointment.service.id, entry);
-  }
-
-  return [...byService.values()]
-    .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, limit);
+function totalsOf(appointments: AppointmentWithRelations[]): Totals {
+  const completed = withStatus(appointments, "completed");
+  const cancelled = withStatus(appointments, "cancelled").length;
+  const noShows = withStatus(appointments, "no-show").length;
+  const finished = completed.length + cancelled + noShows;
+  const revenue = priceOf(completed);
+  return {
+    revenue,
+    completed: completed.length,
+    cancelled,
+    noShows,
+    averageTicket: completed.length > 0 ? revenue / completed.length : null,
+    completionRate: finished > 0 ? completed.length / finished : null,
+    online: completed.filter(({ source }) => source === "online").length,
+  };
 }
 
-export type StaffPerformance = {
-  staff: StaffMember;
-  bookings: number;
-  revenue: number;
-};
+/** Collects appointments under a key, in the order the keys first appear. */
+function groupBy(
+  appointments: AppointmentWithRelations[],
+  keyOf: (appointment: AppointmentWithRelations) => string
+): Map<string, AppointmentWithRelations[]> {
+  const groups = new Map<string, AppointmentWithRelations[]>();
+  for (const appointment of appointments) {
+    const key = keyOf(appointment);
+    const group = groups.get(key);
+    if (group) group.push(appointment);
+    else groups.set(key, [appointment]);
+  }
+  return groups;
+}
 
-export async function getStaffPerformance(): Promise<StaffPerformance[]> {
-  const [staff, appointments] = await Promise.all([
-    getStaff(),
-    getAppointmentsWithRelations(),
-  ]);
-  const active = appointments.filter(
-    (a) => a.status !== "cancelled" && a.status !== "no-show"
-  );
+export function buildReport({
+  current,
+  previous,
+  from,
+  days,
+  timeZone,
+  team,
+  schedule,
+}: {
+  /** Everything booked in the period, whatever became of it. */
+  current: AppointmentWithRelations[];
+  /** The same for the period before. */
+  previous: AppointmentWithRelations[];
+  from: LocalDate;
+  days: number;
+  timeZone: string;
+  team: StaffMember[];
+  schedule: SalonSchedule;
+}): Report {
+  const dates = Array.from({ length: days }, (_, index) => addDays(from, index));
+  const completed = withStatus(current, "completed");
 
-  return staff
-    .map((member) => {
-      const own = active.filter((a) => a.staffId === member.id);
+  const byDate = groupBy(completed, ({ startsAt }) => toZoned(Date.parse(startsAt), timeZone).date);
+  const byService = groupBy(completed, ({ service }) => service.id);
+  const byStaff = groupBy(current, ({ staff }) => staff.id);
+
+  const staff = team
+    .filter(({ id, isActive }) => isActive || byStaff.has(id))
+    .map((member): StaffPerformance => {
+      const own = byStaff.get(member.id) ?? [];
+      const done = withStatus(own, "completed");
+      const times = schedule.team.find(({ staffId }) => staffId === member.id);
       return {
-        staff: member,
-        bookings: own.length,
-        revenue: own.reduce((sum, a) => sum + a.service.price, 0),
+        member,
+        bookings: done.length,
+        revenue: priceOf(done),
+        bookedMin: minutesIn(
+          withStatus(own, "completed", "confirmed", "pending").map((item) => ({
+            startsAt: Date.parse(item.startsAt),
+            endsAt: Date.parse(item.endsAt),
+          }))
+        ),
+        workingMin: times
+          ? sum(
+              dates.map((date) =>
+                minutesIn(
+                  workingTime({
+                    staff: {
+                      ...times,
+                      timeOff: times.timeOff.map(({ startsAt, endsAt }) => ({
+                        startsAt: Date.parse(startsAt),
+                        endsAt: Date.parse(endsAt),
+                      })),
+                    },
+                    closures: schedule.closures,
+                    date,
+                    timeZone,
+                  })
+                )
+              )
+            )
+          : 0,
       };
     })
-    .sort((a, b) => b.revenue - a.revenue);
+    .sort((a, b) => b.revenue - a.revenue || a.member.name.localeCompare(b.member.name));
+
+  return {
+    from,
+    to: dates[dates.length - 1],
+    totals: totalsOf(current),
+    previous: previous.length > 0 ? totalsOf(previous) : null,
+    daily: dates.map((date) => ({
+      date,
+      revenue: priceOf(byDate.get(date) ?? []),
+      appointments: byDate.get(date)?.length ?? 0,
+    })),
+    services: [...byService.values()]
+      .map((visits) => ({
+        id: visits[0].service.id,
+        name: visits[0].service.name,
+        bookings: visits.length,
+        revenue: priceOf(visits),
+      }))
+      .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name)),
+    staff,
+  };
+}
+
+export type ChartBar = { from: LocalDate; to: LocalDate; revenue: number; appointments: number };
+
+/** Past this many days, a bar each is too many to read. */
+const MOST_DAILY_BARS = 31;
+
+/** What the takings chart draws: days, or whole weeks for a longer report. */
+export function chartBars(daily: DailyPerformance[]): ChartBar[] {
+  const size = daily.length > MOST_DAILY_BARS ? 7 : 1;
+  return Array.from({ length: Math.ceil(daily.length / size) }, (_, index) => {
+    const days = daily.slice(index * size, (index + 1) * size);
+    return {
+      from: days[0].date,
+      to: days[days.length - 1].date,
+      revenue: sum(days.map(({ revenue }) => Math.round(revenue * 100))) / 100,
+      appointments: sum(days.map(({ appointments }) => appointments)),
+    };
+  });
+}
+
+/** "12% up from $1,240", or as much of that as makes sense. */
+export function describeChange(
+  now: number | null,
+  before: number | null | undefined,
+  say: (value: number) => string
+): string | undefined {
+  if (before === null || before === undefined) return undefined;
+  if (now === null) return `Was ${say(before)}`;
+  if (now === before) return "Same as before";
+  const direction = now > before ? "up" : "down";
+  const percent = before === 0 ? 0 : Math.round((Math.abs(now - before) / before) * 100);
+  return percent === 0
+    ? `${direction === "up" ? "Up" : "Down"} from ${say(before)}`
+    : `${percent}% ${direction} from ${say(before)}`;
+}
+
+function minutesIn(stretches: { startsAt: number; endsAt: number }[]): number {
+  return Math.round(sum(stretches.map(({ startsAt, endsAt }) => endsAt - startsAt)) / MINUTE_MS);
+}
+
+export type DaySummary = {
+  /** Taken so far. */
+  revenue: number;
+  /** What the rest of the day's bookings are worth. */
+  stillBooked: number;
+  /** Everything not cancelled or missed. */
+  appointments: number;
+  /** Not started yet. */
+  toCome: number;
+};
+
+export function summariseDay(
+  appointments: AppointmentWithRelations[],
+  now: number
+): DaySummary {
+  const open = withStatus(appointments, "pending", "confirmed");
+  const completed = withStatus(appointments, "completed");
+  return {
+    revenue: priceOf(completed),
+    stillBooked: priceOf(open),
+    appointments: open.length + completed.length,
+    toCome: open.filter(({ startsAt }) => Date.parse(startsAt) > now).length,
+  };
 }
