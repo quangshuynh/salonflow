@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import { test as base, expect, type Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { connect, findSalons, signInAs } from "../../scripts/lib/local-stack.mjs";
+import { connect, findSalons, findStack, signInAs } from "../../scripts/lib/local-stack.mjs";
+import { sessionIn } from "../../scripts/lib/unreliable-api.mjs";
 import { addDays, todayIn, weekdayOf, zonedToInstant } from "../../src/lib/time";
 
 type SalonKey = "harbor" | "northside" | "lumen";
@@ -17,10 +18,59 @@ export type Salon = {
 
 /** The three made-up salons, and ways to be somebody at one of them. */
 export class Town {
+  private behindTheScenes?: { url: string; secretKey: string; mailbox: string };
+  /** Accounts made while testing, to be tidied away afterwards. */
+  private newcomers: string[] = [];
+
   constructor(
     private stack: { url: string; key: string },
     private salons: Salon[]
   ) {}
+
+  private get operations() {
+    this.behindTheScenes ??= findStack()!;
+    return this.behindTheScenes;
+  }
+
+  /** Whoever runs the site, whom no policy stops. */
+  operator(): SupabaseClient {
+    const { url, secretKey } = this.operations;
+    return connect({ url, key: secretKey });
+  }
+
+  /** An address and a password nobody has used, and won't have afterwards. */
+  newcomer(): { email: string; password: string } {
+    const email = `${randomBytes(8).toString("hex")}@newcomer.example.com`;
+    this.newcomers.push(email);
+    return { email, password: randomBytes(18).toString("base64url") };
+  }
+
+  /** The link in the latest email to somebody, as an address on this site. */
+  async linkSentTo(email: string): Promise<string> {
+    const inbox = (path: string) =>
+      fetch(`${this.operations.mailbox}/api/v1/${path}`).then((answer) => answer.json());
+    const { messages } = await inbox(`search?query=${encodeURIComponent(`to:${email}`)}`);
+    if (!messages[0]) throw new Error(`Nothing has been sent to ${email}`);
+    const { HTML } = await inbox(`message/${messages[0].ID}`);
+    const { pathname, search } = new URL(/href="([^"]+)"/.exec(HTML)![1].replaceAll("&amp;", "&"));
+    return `${pathname}${search}`;
+  }
+
+  async tidyUp() {
+    if (this.newcomers.length === 0) return;
+    const operator = this.operator();
+    const { data } = await operator.auth.admin.listUsers({ perPage: 1000 });
+    const gone = data.users.filter(({ email }) => this.newcomers.includes(email ?? ""));
+    for (const { id } of gone) {
+      const { data: profile } = await operator
+        .from("profiles")
+        .select("business_id")
+        .eq("id", id)
+        .maybeSingle();
+      if (profile) await operator.from("businesses").delete().eq("id", profile.business_id);
+      await operator.auth.admin.deleteUser(id);
+    }
+  }
 
   salon(key: SalonKey): Salon {
     const salon = this.salons.find((item) => item.key === key);
@@ -49,12 +99,23 @@ export class Town {
   }
 
   /**
-   * Makes requests to the database slow or fail for one salon's owner, and
-   * nobody else, until called again. See scripts/lib/unreliable-api.mjs.
+   * Makes requests to the database slow or fail for whoever is signed in on a
+   * page, and nobody else, until called again. See scripts/lib/unreliable-api.mjs.
    */
-  async trouble(items: { as: SalonKey; path: string; delayMs?: number; fail?: boolean }[]) {
-    const body = items.map(({ as, ...item }) => ({ ...item, email: this.salon(as).email }));
-    await fetch("http://127.0.0.1:3121/__trouble", { method: "PUT", body: JSON.stringify(body) });
+  async trouble(page: Page, items: { path: string; delayMs?: number; fail?: boolean }[]) {
+    const cookies = await page.context().cookies();
+    const kept = cookies
+      .filter(({ name }) => /^sb-.+-auth-token(\.\d+)?$/.test(name))
+      .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }))
+      .map(({ value }) => value)
+      .join("");
+    const { access_token } = JSON.parse(
+      Buffer.from(kept.replace(/^base64-/, ""), "base64url").toString("utf8")
+    );
+    await fetch("http://127.0.0.1:3121/__trouble", {
+      method: "PUT",
+      body: JSON.stringify({ session: sessionIn(access_token), items }),
+    });
   }
 
   /** What the public page shows of a salon, and of one of its services. */
@@ -74,7 +135,7 @@ export class Town {
       p_staff_id: null,
       p_starts_at: startsAt,
       p_name: "Quicker Than You",
-      p_email: "quicker@example.com",
+      p_email: `${randomBytes(6).toString("hex")}@example.com`,
       p_phone: "(555) 010-9001",
       p_note: "",
       p_price_cents: offered.price_cents,
@@ -109,7 +170,7 @@ export class Town {
           p_staff_id: null,
           p_starts_at: startsAt,
           p_name: name,
-          p_email: `${token.slice(0, 12).toLowerCase()}@example.com`,
+          p_email: `${randomBytes(6).toString("hex")}@example.com`,
           p_phone: "(555) 010-9000",
           p_note: "",
           p_price_cents: offered.price_cents,
@@ -148,7 +209,9 @@ export const test = base.extend<object, { town: Town }>({
     async ({}, use) => {
       const found = await findSalons();
       if (!found) throw new Error("The made-up salons can't be reached. Start them: npm run stack");
-      await use(new Town(found.stack, found.salons as Salon[]));
+      const town = new Town(found.stack, found.salons as Salon[]);
+      await use(town);
+      await town.tidyUp();
     },
     { scope: "worker" },
   ],

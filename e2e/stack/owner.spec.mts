@@ -41,21 +41,39 @@ test("a booking that can't be saved keeps everything that was typed", async ({ p
   await expect(page.getByRole("dialog", { name: /New appointment/ })).toHaveCount(0);
 });
 
+/** Loading, failed, empty and there: four things that must never look like each other. */
 test("appointments that can't be read say so, and can be read again", async ({ page, town }) => {
   await town.signIn(page, "lumen");
-  await town.trouble([{ as: "lumen", path: "/rest/v1/appointments", fail: true }]);
-  try {
-    await page.goto("/appointments");
-    const problem = page.getByRole("alert").filter({ hasText: /load/i });
-    await expect(problem).toBeVisible();
-    // Nothing about the inside of the system, and nothing that looks empty.
-    await expect(page.getByText(/unreachable|PGRST|503/i)).toHaveCount(0);
-    await expect(page.getByText(/No appointments|Nothing booked/)).toHaveCount(0);
+  const list = page.getByRole("main");
+  const appointment = list.getByRole("button", { name: /Lash Fill|Clarifying Facial/ }).first();
+  const empty = list.getByText(/Nothing coming up|No appointments/);
 
-    await town.trouble([]);
-    await problem.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("button", { name: /Lash Fill|Clarifying Facial/ }).first()).toBeVisible();
-  } finally {
-    await town.trouble([]);
-  }
+  await town.trouble(page, [{ path: "/rest/v1/appointments", delayMs: 1500 }]);
+  await page.getByRole("link", { name: "Appointments" }).click();
+  await expect(list.getByRole("status")).toHaveText("Loading…");
+  await expect(empty).toHaveCount(0);
+  await expect(appointment).toBeVisible();
+
+  await town.trouble(page, [{ path: "/rest/v1/appointments", fail: true }]);
+  await page.goto("/appointments");
+  const problem = list.getByRole("alert");
+  // The database client asks again for seven seconds before it gives up.
+  await expect(problem).toContainText("Couldn't load appointments", { timeout: 15_000 });
+  await expect(empty).toHaveCount(0);
+  // Nothing about the inside of the system.
+  await expect(page.getByText(/unreachable|PGRST|503/i)).toHaveCount(0);
+
+  await town.trouble(page, []);
+  const retry = problem.getByRole("button", { name: "Try again" });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(appointment).toBeVisible();
+  await expect(problem).toHaveCount(0);
+  // The button has gone, so the next Tab has to start where it was.
+  await page.keyboard.press("Tab");
+  await expect(list.getByRole("button", { name: "New appointment" })).toBeFocused();
+
+  await page.goto("/appointments?q=nobody-by-this-name");
+  await expect(list.getByText("No appointments match")).toBeVisible();
+  await expect(problem).toHaveCount(0);
 });

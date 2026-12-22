@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import type { Page } from "@playwright/test";
 
 import { bookable, expect, test } from "./support.mjs";
@@ -7,20 +9,23 @@ import { bookable, expect, test } from "./support.mjs";
 // Not just any alert: Next announces page changes through one of its own.
 const problemOn = (page: Page) => page.getByRole("main").getByRole("alert");
 
-const contact = async (page: Page, name: string) => {
+/** Fills in the details, and answers with an address no earlier run has used. */
+const contact = async (page: Page, name: string): Promise<string> => {
+  const email = `${name.toLowerCase().replace(/\W+/g, ".")}.${randomBytes(4).toString("hex")}@example.com`;
   await page.getByLabel("Name").fill(name);
-  await page.getByLabel("Email").fill(`${name.toLowerCase().replace(/\W+/g, ".")}@example.com`);
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Phone").fill("(555) 010-9100");
   await page.getByLabel(/Note for the salon/).fill("First time here.");
   await page.getByRole("button", { name: "Review booking" }).click();
   await expect(page.getByRole("heading", { name: /Check your appointment/ })).toBeVisible();
+  return email;
 };
 
 test("a time somebody else takes first can be swapped for another", async ({ page, town }) => {
   const { url, startsAt } = await bookable(town, "harbor", { service: "Brow Shape", daysAhead: 7 });
   await page.goto(url);
   await page.getByRole("button", { name: "Continue" }).click();
-  await contact(page, "Rosa Whitfield");
+  const email = await contact(page, "Rosa Whitfield");
 
   // Brow Shape has one person, so one booking is enough to lose it.
   await town.take("harbor", { service: "Brow Shape", startsAt });
@@ -36,7 +41,7 @@ test("a time somebody else takes first can be swapped for another", async ({ pag
 
   // Straight to the review: nothing had to be typed again.
   await expect(page.getByRole("heading", { name: /Check your appointment/ })).toBeVisible();
-  await expect(page.getByText("rosa.whitfield@example.com")).toBeVisible();
+  await expect(page.getByText(email)).toBeVisible();
   await page.getByRole("button", { name: "Book appointment" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "You're booked" })).toBeFocused();
 });
@@ -66,7 +71,7 @@ test("a lost connection while booking loses nothing, and books once", async ({ p
   const { url, startsAt } = await bookable(town, "harbor", { service: "Haircut", daysAhead: 8 });
   await page.goto(url);
   await page.getByRole("button", { name: "Continue" }).click();
-  await contact(page, "Noor Haddad");
+  const email = await contact(page, "Noor Haddad");
 
   // The booking gets there, but the answer doesn't get back.
   await page.route(
@@ -80,7 +85,7 @@ test("a lost connection while booking loses nothing, and books once", async ({ p
   );
   await page.getByRole("button", { name: "Book appointment" }).click();
   await expect(problemOn(page)).toBeVisible();
-  await expect(page.getByText("noor.haddad@example.com")).toBeVisible();
+  await expect(page.getByText(email)).toBeVisible();
 
   await page.getByRole("button", { name: "Book appointment" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "You're booked" })).toBeVisible();
@@ -89,7 +94,7 @@ test("a lost connection while booking loses nothing, and books once", async ({ p
   const { data } = await owner
     .from("appointments")
     .select("id, customers!inner(email)")
-    .eq("customers.email", "noor.haddad@example.com")
+    .eq("customers.email", email)
     .eq("starts_at", startsAt);
   expect(data).toHaveLength(1);
 });
@@ -126,6 +131,17 @@ test("a salon that approves bookings says yes, and the customer sees it", async 
 
   await page.reload();
   await expect(heading).toHaveText("You're booked");
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the page says how else to book", async ({ page, town }) => {
+    await page.goto(town.salon("harbor").bookingPage);
+    const instead = page.getByText(/Booking online needs JavaScript/);
+    await expect(instead).toBeVisible();
+    await expect(instead.getByRole("link")).toHaveText(["(555) 010-3100", "hello@harborandvine.example.com"]);
+  });
 });
 
 test("a paused salon has no page for customers, and a preview for its owner", async ({

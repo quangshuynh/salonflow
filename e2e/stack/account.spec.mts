@@ -35,16 +35,12 @@ test.describe("a copy that can't be made says so, and saves nothing", () => {
   });
 
   test("when the database can't be reached", async ({ page, town }) => {
-    await town.trouble([{ as: "harbor", path: "/rest/v1/customer_stats", fail: true }]);
-    try {
-      await files(page).getByRole("button", { name: "Download everything" }).click();
-      await expect(files(page).getByText("Preparing…")).toBeVisible();
-      // The database client asks again for seven seconds before it gives up.
-      await expect(files(page).getByRole("alert")).toBeVisible({ timeout: 15_000 });
-      expect(saved).toEqual([]);
-    } finally {
-      await town.trouble([]);
-    }
+    await town.trouble(page, [{ path: "/rest/v1/customer_stats", fail: true }]);
+    await files(page).getByRole("button", { name: "Download everything" }).click();
+    await expect(files(page).getByText("Preparing…")).toBeVisible();
+    // The database client asks again for seven seconds before it gives up.
+    await expect(files(page).getByRole("alert")).toBeVisible({ timeout: 15_000 });
+    expect(saved).toEqual([]);
   });
 
   test("when they have been signed out", async ({ page, context }) => {
