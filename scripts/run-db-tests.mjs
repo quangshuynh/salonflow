@@ -7,13 +7,15 @@
 //   DATABASE_URL=... npm run test:db  an existing database, via local psql (CI)
 //
 // Order is: the test-only Supabase shim, then every migration in filename
-// order, then every *_test.sql. Query output is discarded; assertions report
-// themselves through NOTICE on stderr, and a failure aborts psql with
-// ON_ERROR_STOP so the exit code is meaningful.
+// order, then every *_test.sql. A file in tests/upgrade runs straight after
+// the migration whose number it carries, so later migrations are applied to
+// a database that already has data in it. Query output is discarded;
+// assertions report themselves through NOTICE on stderr, and a failure aborts
+// psql with ON_ERROR_STOP so the exit code is meaningful.
 
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -31,9 +33,18 @@ function filesIn(dir, predicate) {
     .map((name) => ({ label: `${dir}/${name}`, path: join(absolute, name) }));
 }
 
+const upgradeFixtures = filesIn("tests/upgrade", () => true);
+const migrations = filesIn("migrations", () => true);
+
 const suite = [
   ...filesIn("tests", (name) => !name.endsWith("_test.sql")),
-  ...filesIn("migrations", () => true),
+  ...migrations.flatMap((migration) => {
+    const number = basename(migration.path).slice(0, 4);
+    return [
+      migration,
+      ...upgradeFixtures.filter(({ path }) => basename(path).startsWith(`${number}_`)),
+    ];
+  }),
   ...filesIn("tests", (name) => name.endsWith("_test.sql")),
 ];
 
