@@ -1,14 +1,22 @@
 import type { NextConfig } from "next";
 
+import { emailProvider } from "./src/features/notifications/provider";
+import { checkSupabaseEnv } from "./src/lib/db/env";
+
+// Whatever is set up wrongly should stop the deployment, not a page of it.
+checkSupabaseEnv();
+emailProvider();
+
 const inDevelopment = process.env.NODE_ENV === "development";
 
 /**
- * What a page may load, and where it may send anything: only here.
+ * What a page may load, and what it may ask or send in the background: only
+ * here. The browser never talks to Supabase directly.
  *
  * Scripts written into the page itself are allowed, because pages that are
- * built ahead of time can't carry a new nonce each. What stricter would take
- * is in docs/launch-checklist.md. The browser never talks to Supabase
- * directly; a page that does will have to add it here.
+ * built ahead of time can't carry a new nonce each. One that got in could
+ * therefore still send the browser elsewhere, which nothing here prevents.
+ * What stricter would take is in docs/launch-checklist.md.
  */
 const contentSecurityPolicy = [
   "default-src 'self'",

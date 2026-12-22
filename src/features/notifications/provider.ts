@@ -1,5 +1,7 @@
-import { localInbox } from "@/features/notifications/local-inbox";
 import type { Email } from "@/features/notifications/types";
+
+// By its place, because next.config.ts reads this too and knows no "@/".
+import { localInbox } from "./local-inbox";
 
 export type OutgoingEmail = Email & {
   /** The same on every attempt, for providers that can drop repeats. */
