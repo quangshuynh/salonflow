@@ -23,14 +23,19 @@ export async function everyOwner(): Promise<Owner[]> {
   );
 }
 
+/** What tells two rows of a table apart, where that isn't an id. */
+const KEYS: Record<string, string[]> = {
+  staff_services: ["staff_id", "service_id"],
+  subscriptions: ["business_id"],
+};
+
 /** Every row somebody can read in a table, in a stable order. */
 export async function readAll(client: SupabaseClient, table: string): Promise<Row[]> {
   const rows: Row[] = [];
   for (;;) {
-    const { data, error, count } = await client
-      .from(table)
-      .select("*", { count: "exact" })
-      .range(rows.length, rows.length + 999);
+    let query = client.from(table).select("*", { count: "exact" });
+    for (const key of KEYS[table] ?? ["id"]) query = query.order(key);
+    const { data, error, count } = await query.range(rows.length, rows.length + 999);
     if (error) throw error;
     rows.push(...(data as Row[]));
     if (rows.length >= count!) {

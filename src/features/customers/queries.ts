@@ -10,6 +10,7 @@ import {
   type CustomerRow,
   type CustomerStatsRow,
 } from "@/lib/db/mappers";
+import { readAllRows } from "@/lib/db/rows";
 import { anyColumnContains, matchesText } from "@/lib/db/search";
 import { createClient } from "@/lib/db/server";
 import type { Customer } from "@/types";
@@ -67,6 +68,34 @@ export async function searchCustomers({
     total: count ?? 0,
     pageSize,
   };
+}
+
+/** Everybody, by name. Only for taking the records elsewhere: it can be a lot. */
+export async function getAllCustomers(): Promise<Customer[]> {
+  if (!getSupabaseEnv()) {
+    return (await getDemo()).customers.toSorted((a, b) => a.name.localeCompare(b.name));
+  }
+
+  const supabase = await createClient();
+  const [rows, stats] = await Promise.all([
+    readAllRows<CustomerRow>((first, last) =>
+      supabase
+        .from("customers")
+        .select("*", { count: "exact" })
+        .order("name")
+        .order("id")
+        .range(first, last)
+    ),
+    readAllRows<CustomerStatsRow>((first, last) =>
+      supabase
+        .from("customer_stats")
+        .select("*", { count: "exact" })
+        .order("customer_id")
+        .range(first, last)
+    ),
+  ]);
+  const statsOf = new Map(stats.map((row) => [row.customer_id, row]));
+  return rows.map((row) => mapCustomer(row, statsOf.get(row.id)));
 }
 
 async function getStats(ids: string[]): Promise<Map<string, CustomerStatsRow>> {

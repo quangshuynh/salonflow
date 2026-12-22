@@ -4,6 +4,7 @@ import { AppearanceForm } from "@/components/settings/appearance-form";
 import { BusinessProfileForm } from "@/components/settings/business-profile-form";
 import { ClosedDays } from "@/components/settings/closed-days";
 import { CustomerEmail } from "@/components/settings/customer-email";
+import { DataExport } from "@/components/settings/data-export";
 import { HoursForm } from "@/components/settings/hours-form";
 import { OnlineBookingForm } from "@/components/settings/online-booking-form";
 import { PlanSummary } from "@/components/settings/plan-summary";
@@ -116,6 +117,14 @@ export default async function SettingsPage() {
           staffLimit={account.staffLimit}
           teamSize={team.filter(({ isActive }) => isActive).length}
         />
+      </SettingsSection>
+
+      <SettingsSection
+        id="records"
+        title="Your records"
+        description="They're yours. Take a copy whenever you like."
+      >
+        <DataExport />
       </SettingsSection>
     </div>
   );
