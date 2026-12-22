@@ -210,6 +210,14 @@ describe("finding times", () => {
     expect(calls.length).toBeLessThanOrEqual(7);
   });
 
+  it("doesn't search through the past, however old a date it is asked about", async () => {
+    const never: BookingScheduleRow = { ...SCHEDULE, staff: [], max_advance_days: 60 };
+    const calls = answering({ get_booking_schedule: { data: never, error: null } });
+    const found = await ask({ from: "2000-01-03" });
+    expect(found?.days[0].status).toBe("out-of-range");
+    expect(calls.length).toBeLessThanOrEqual(3);
+  });
+
   it("does not ask the database about ids that can't exist", async () => {
     const calls = answering({});
     expect(await ask({ serviceId: "srv-1" })).toBeNull();

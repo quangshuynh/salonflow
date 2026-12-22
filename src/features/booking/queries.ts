@@ -99,8 +99,11 @@ export async function getAvailability(
   // Nothing here? Say when there is, instead of making people hunt for it.
   let nextOpening: LocalDate | null = null;
   if (!found.some(({ status }) => status === "open")) {
-    const last = addDays(todayIn(schedule.timeZone, now), schedule.rules.maxAdvanceDays);
+    const today = todayIn(schedule.timeZone, now);
+    const last = addDays(today, schedule.rules.maxAdvanceDays);
     let start = addDays(from, days);
+    // Anyone can ask about any date; don't walk here from a century ago.
+    if (start < today) start = today;
     while (nextOpening === null && start <= last) {
       const later = await read(start, MAX_DAYS);
       if (!later) break;
