@@ -1,100 +1,159 @@
-# Supabase setup
+# Connecting a hosted Supabase project
 
-SalonFlow runs entirely on mock data until these steps are done. Nothing
-breaks without them — the Supabase plumbing is a no-op when the environment
-variables are missing.
+SalonFlow shows its demo until these steps are done. Nothing breaks without
+them.
+
+To work with a real database on your own machine instead, see
+[local-stack.md](local-stack.md). It needs no account, and it is the place to
+try all of this first.
 
 ## 1. Create the project
 
 1. Sign in at [supabase.com/dashboard](https://supabase.com/dashboard) and
-   create a new project (any region; note the database password somewhere
-   safe).
-2. Wait for provisioning to finish.
+   create a project near your customers. Keep the database password somewhere
+   safe.
+2. Wait until it is ready.
 
 ## 2. Apply the schema
 
-Open the project's **SQL Editor** and run each migration in
-[`supabase/migrations/`](../supabase/migrations/) in filename order:
-`0001_initial_schema.sql`, then `0002_signup_rpc.sql` (the signup flow
-fails without it), then `0003_tenant_scoped_references.sql`.
-
-`0003` refuses to apply if any existing appointment already references a
-customer, staff member, or service from another business; it prints the
-query that lists the offending rows so they can be reassigned or removed
-first. On a fresh project there is nothing to fix.
-
-Alternatively, with the Supabase CLI:
+With the Supabase CLI:
 
 ```sh
 supabase link --project-ref <your-project-ref>
+supabase db push --dry-run   # lists what it would apply
 supabase db push
 ```
 
-The schema is multi-tenant: every table carries a `business_id`, and
-row-level security restricts each signed-in user to the business their
-`profiles` row points at. Money is stored as integer cents
-(`services.price_cents`), and customer stats (visits, spend, last visit)
-are a `customer_stats` view derived from appointments rather than stored
-counters — declared `security_invoker`, so it inherits the caller's
-policies instead of the view owner's.
+Or open the project's **SQL Editor** and run each file in
+[`supabase/migrations/`](../supabase/migrations/) in the order of their names:
 
-Appointments reference their customer, staff member, and service by
-`(business_id, id)` rather than by id alone. RLS only checks the row's own
-`business_id`, so without the composite key a caller could book an
-appointment in their own business against another tenant's customer — and
-that tenant's `on delete cascade` would then reach across the boundary.
-The foreign key makes it impossible for any caller, including one holding
-the service-role key.
+| Migration | Adds |
+| --- | --- |
+| `0001` | Businesses, profiles, customers, staff, services, appointments, row-level security |
+| `0002` | Making a salon when its owner signs up |
+| `0003` | Appointments can only refer to the salon's own customers, staff and services |
+| `0004` | Time zones, booking pages, opening hours, schedules, breaks, closed days, time off, who does what |
+| `0005` | No accidental double bookings; prices, buffers and notes kept with the appointment; status rules |
+| `0006` | A record of who booked, moved and changed what |
+| `0007` | Booking, moving and cancelling without an account |
+| `0008` | The queue of email to customers |
+| `0009` | Which plan a salon is on, and the size of its team |
+| `0010` | Closing an account |
+| `0011` | The salon's time zone at sign-up |
 
-## 3. Configure the environment
+Never push `supabase/config.toml` (`supabase config push`). It describes the
+local stack, where nobody has to confirm an email address.
 
-Copy `.env.example` to `.env.local` and fill in both values from
-**Settings → API** in the Supabase dashboard:
+### Upgrading a project that has salons in it
+
+`0004` to `0011` only add to what is there, and none of them deletes a row.
+Apply them **before** deploying the app that goes with them: it calls functions
+that don't exist until then, while the previous version keeps working
+afterwards.
+
+1. Take a backup, and try the migrations on a copy first.
+2. `0003` refuses to run while an appointment refers to another business's
+   customer, staff or service. It prints the query that lists them.
+3. `0005` rewrites every appointment once and holds a lock on the table while
+   it does. Pick a quiet hour if there are many.
+4. Look at what `0005` reports: open appointments that already overlap are
+   kept and marked, not moved.
+
+What changes for salons that exist already:
+
+- **Their time zone is unknown** and counts as UTC until the owner picks one
+  in Settings. Appointments keep their instant, so until then the calendar
+  shows them at UTC times. Set it for them if you know it:
+  `update businesses set timezone = 'America/New_York' where id = '…';`
+- **Hours** are set to 8 AM to 7 PM every day, which is what the booking form
+  used to say, and everyone is put down for every service.
+- **Online booking is off** until the owner turns it on.
+- **Prices of past appointments** are taken from today's price list, because
+  the price at the time was never recorded.
+- **Staff with appointments can't be deleted** any more. Before, their
+  appointments and takings went with them.
+
+## 3. Set up sign-in
+
+In the dashboard, under **Authentication**:
+
+| Setting | Value |
+| --- | --- |
+| URL configuration: Site URL | Where the app is, such as `https://app.example.com` |
+| URL configuration: Redirect URLs | The same with `/auth/confirm**` behind it |
+| Email provider: Confirm email | On |
+| Email provider: Secure password change | On. A computer that was left signed in is then not enough to change the password |
+| Email provider: Minimum password length | 8, as the forms say |
+| SMTP | Your own. The built-in service sends a handful of messages an hour and is meant for trying things out |
+
+Then replace two of the **email templates** with the ones in
+[`supabase/templates`](../supabase/templates):
+
+| Template | File | Subject |
+| --- | --- | --- |
+| Confirm sign up | `confirmation.html` | Confirm your email address |
+| Reset password | `recovery.html` | Choose a new password for SalonFlow |
+
+With Supabase's own templates the links only work in the browser that asked
+for the email, which fails for everybody who signs up on a computer and reads
+mail on a phone. These carry a token that works anywhere. The one for a new
+password opens a page that does nothing by itself, so a mail scanner that
+follows links can't use it up.
+
+## 4. Configure the app
+
+Copy [`.env.example`](../.env.example) to `.env.local` and fill in both values
+from the project's API settings:
 
 ```
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-(The legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` name also works.)
+(The older `NEXT_PUBLIC_SUPABASE_ANON_KEY` works too.)
 
-Restart `npm run dev` afterwards — Next.js only reads env files at startup.
+They are built into the app, so set them where it is **built**, and build again
+after a change. For `npm run dev`, a restart is enough.
 
-## 4. What's wired where
+## 5. Where things are
 
 | Piece | File | Notes |
 | --- | --- | --- |
-| Browser client | `src/lib/db/client.ts` | For Client Components |
-| Server client | `src/lib/db/server.ts` | Per-request; never cache it |
-| Session refresh + route guard | `src/proxy.ts` | Next 16 uses `proxy.ts`, not `middleware.ts` |
-| Data-source boundary | `src/lib/db/env.ts` | Returns `null` for demo mode or missing credentials |
-| Tenant resolution | `src/lib/db/context.ts` | Reads `business_id` from the caller's own profile |
-| Auth flows | `src/features/auth/actions.ts` | Sign in, sign up, onboarding, sign out |
-| Reads / writes | `src/features/*/queries.ts`, `actions.ts` | Mock in demo mode, Supabase otherwise |
+| Demo or Supabase | `src/lib/db/env.ts` | The one place that decides |
+| Server client | `src/lib/db/server.ts` | One per request; never keep it |
+| Session refresh, sign-in wall | `src/proxy.ts` | Next.js 16 calls this `proxy.ts` |
+| Whose data | `src/lib/db/context.ts` | Reads `business_id` from the caller's own profile |
+| Sign-in and sign-up | `src/features/auth/` | |
+| Reads and writes | `src/features/*/queries.ts`, `actions.ts` | |
+| Online booking | `src/features/booking/`, `supabase/migrations/0007_…` | [scheduling.md](scheduling.md) |
 
-Only the publishable (anon) key is ever used. There is no service-role
-key in the application, and nothing in `src/` accepts a `business_id`
-from the browser — inserts take it from `getBusinessId()`, and RLS
-`with check` rejects anything else.
+The app only ever uses the publishable key. No secret key is needed or read by
+it, and nothing accepts a `business_id` from a browser: writes take it from
+`getBusinessId()`, and row-level security refuses anything else. Sending email
+and deleting closed accounts do need the secret key, and run outside the app
+([notifications.md](notifications.md), [accounts.md](accounts.md)).
 
-## 5. Verifying tenant isolation
+Row-level security looks only at a row's own `business_id`. Everything that
+refers to something else therefore does so by `(business_id, id)`, so that an
+appointment in one salon can't point at another salon's customer, whoever
+writes it.
 
-The security claims have a test suite that runs against real PostgreSQL
-rather than a mock:
+## 6. Checking tenant isolation
 
 ```sh
-npm run test:db
+npm run test:db      # policies and rules, straight against PostgreSQL
+npm run test:stack   # three salons through the real API, on this machine
 ```
 
-It starts a throwaway `postgres:17-alpine` container, applies
-[`supabase/tests/00_auth_shim.sql`](../supabase/tests/00_auth_shim.sql),
-then every migration in order, then the suites in
-[`supabase/tests/`](../supabase/tests/), and removes the container
-afterwards. Set `DATABASE_URL` to run against an existing database
-instead (this is what CI does).
+The first starts a throwaway `postgres:17-alpine` container, applies
+[`00_auth_shim.sql`](../supabase/tests/00_auth_shim.sql) and every migration,
+runs the suites in [`supabase/tests/`](../supabase/tests/), and removes the
+container. Set `DATABASE_URL` to use an existing **disposable** database
+instead.
 
-The shim is test-only and never applied to a real project: it recreates
-the `auth` schema, `auth.uid()`, the `anon`/`authenticated` roles, and the
-default `public` grants that Supabase provides for you. Reproducing the
-grants matters — without them the assertions would pass because of
-`permission denied` rather than because of RLS.
+The shim is for tests only. It recreates what Supabase provides: the `auth`
+schema, `auth.uid()`, the roles, and the default grants. The grants matter:
+without them the tests would pass because of `permission denied`, and not
+because of row-level security.
+
+Neither command ever touches a hosted project.
