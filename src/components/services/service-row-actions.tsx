@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { EllipsisVertical, Pencil, Trash2 } from "lucide-react";
+import { useState, useTransition } from "react";
+import { EllipsisVertical, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 
 import { ServiceDialog } from "@/components/services/service-dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -12,36 +12,56 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { deleteService } from "@/features/services/actions";
-import type { Service } from "@/types";
+import { useToast } from "@/components/ui/toast";
+import { deleteService, setServiceActive } from "@/features/services/actions";
+import { attempt } from "@/lib/attempt";
+import type { Service, StaffMember } from "@/types";
 
-export function ServiceRowActions({ service }: { service: Service }) {
-  const [editOpen, setEditOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+export function ServiceRowActions({
+  service,
+  performedBy,
+  team,
+}: {
+  service: Service;
+  performedBy: string[];
+  team: StaffMember[];
+}) {
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const { id, name, isActive } = service;
+
+  function toggleOffered() {
+    startTransition(async () => {
+      const result = await attempt(setServiceActive(id, !isActive));
+      toast.add({
+        title:
+          result.error ?? (isActive ? `Took ${name} off the menu` : `Put ${name} back on the menu`),
+      });
+    });
+  }
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Actions for ${service.name}`}
-            />
+            <Button variant="ghost" size="icon" aria-label={`Actions for ${name}`} />
           }
         >
           <EllipsisVertical />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setEditOpen(true)}>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem onClick={() => setEditing(true)}>
             <Pencil />
             Edit
           </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => setDeleteOpen(true)}
-          >
+          <DropdownMenuItem disabled={pending} onClick={toggleOffered}>
+            {isActive ? <EyeOff /> : <Eye />}
+            {isActive ? "Take off the menu" : "Put back on the menu"}
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
             <Trash2 />
             Delete
           </DropdownMenuItem>
@@ -49,16 +69,18 @@ export function ServiceRowActions({ service }: { service: Service }) {
       </DropdownMenu>
       <ServiceDialog
         service={service}
-        open={editOpen}
-        onOpenChange={setEditOpen}
+        performedBy={performedBy}
+        team={team}
+        open={editing}
+        onOpenChange={setEditing}
       />
       <ConfirmDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title={`Delete ${service.name}?`}
-        description="Services with appointment history can't be deleted — you'll get an error instead. This can't be undone."
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${name}?`}
+        description="This is for something added by mistake. A service that has been booked can't be deleted; take it off the menu instead."
         confirmLabel="Delete service"
-        onConfirm={() => deleteService(service.id)}
+        onConfirm={() => deleteService(id)}
       />
     </>
   );

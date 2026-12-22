@@ -1,19 +1,91 @@
-import { AppearanceCard } from "@/components/settings/appearance-card";
+import type { Metadata } from "next";
+
+import { AppearanceForm } from "@/components/settings/appearance-form";
 import { BusinessProfileForm } from "@/components/settings/business-profile-form";
+import { ClosedDays } from "@/components/settings/closed-days";
+import { HoursForm } from "@/components/settings/hours-form";
+import { OnlineBookingForm } from "@/components/settings/online-booking-form";
+import { SettingsSection } from "@/components/settings/settings-section";
+import { TimeZoneForm } from "@/components/settings/time-zone-form";
 import { PageHeader } from "@/components/shared/page-header";
-import { getBusinessProfile } from "@/features/settings/queries";
+import { getSalonSchedule } from "@/features/scheduling/queries";
+import { getBusinessSettings, getNow } from "@/features/settings/queries";
+import { addDays, timeZones, todayIn, zonedToInstant } from "@/lib/time";
+
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const business = await getBusinessProfile();
+  const [settings, now] = await Promise.all([getBusinessSettings(), getNow()]);
+  const { name, email, phone, address, about, timeZone } = settings;
+  const today = todayIn(timeZone, now);
+  // Closed days can be entered up to two years out; past ones are done with.
+  const { hours, closures } = await getSalonSchedule(
+    now,
+    zonedToInstant(addDays(today, 730), 0, timeZone)
+  );
 
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
-      <PageHeader
-        title="Settings"
-        description="Business details and display preferences."
-      />
-      <BusinessProfileForm defaultValues={business} />
-      <AppearanceCard />
+    <div className="flex flex-col gap-8">
+      <PageHeader title="Settings" />
+
+      <SettingsSection
+        id="details"
+        title="Your salon"
+        description="Shown to customers on your booking page and in their confirmation."
+      >
+        <BusinessProfileForm defaultValues={{ name, email, phone, address, about }} />
+      </SettingsSection>
+
+      <SettingsSection
+        id="time-zone"
+        title="Time zone"
+        description="Your calendar and your booking page both run on your salon's clock, wherever they're opened."
+      >
+        <TimeZoneForm key={timeZone} current={timeZone} zones={timeZones()} />
+      </SettingsSection>
+
+      <SettingsSection
+        id="hours"
+        title="Opening hours"
+        description="When customers can come in. Anyone on your team can have hours of their own instead."
+      >
+        <HoursForm hours={hours} />
+      </SettingsSection>
+
+      <SettingsSection
+        id="closed-days"
+        title="Closed days"
+        description="Holidays and any other days you're shut."
+      >
+        <ClosedDays closures={closures.filter(({ endsOn }) => endsOn >= today)} today={today} />
+      </SettingsSection>
+
+      <SettingsSection
+        id="online-booking"
+        title="Online booking"
+        description="Your own page where customers pick a service, a person and a time."
+      >
+        <OnlineBookingForm
+          defaultValues={{
+            enabled: settings.onlineBookingEnabled,
+            slug: settings.slug ?? "",
+            brandColor: settings.brandColor,
+            intervalMin: settings.bookingIntervalMin,
+            minNoticeMin: settings.bookingMinNoticeMin,
+            maxAdvanceDays: settings.bookingMaxAdvanceDays,
+            changeNoticeMin: settings.bookingChangeNoticeMin,
+            autoConfirm: settings.bookingAutoConfirm,
+          }}
+        />
+      </SettingsSection>
+
+      <SettingsSection
+        id="appearance"
+        title="Appearance"
+        description="How SalonFlow looks on this device. Nobody else sees the change."
+      >
+        <AppearanceForm />
+      </SettingsSection>
     </div>
   );
 }
