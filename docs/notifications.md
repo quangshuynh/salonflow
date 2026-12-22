@@ -57,6 +57,8 @@ appointment or changing the lead time needs nothing put right afterwards.
 - The booking form is public and accepts anyone's address, so an email never
   repeats a note, and greets somebody by name only if what was typed looks
   like one. Otherwise the form would send strangers any message.
+- For the same reason nobody gets more than twenty messages a day from a salon.
+  What goes over that is marked `too_many` and not sent later.
 
 ## Trying it
 

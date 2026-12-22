@@ -308,9 +308,30 @@ select test.eq((select row(status, problem)::text from notifications where appoi
   '(skipped,no_address)', 'and that is why');
 reset role;
 
--- The first time anything is sent after a year without.
+-- However it came about: somebody else's address in the booking form, or a
+-- salon that keeps moving what they booked.
 select test.book_online('other-mail', :'CUT_O', 14, 15, 'Mia', repeat('i', 43)) as mia \gset
-update notifications set status = 'sent' where appointment_id = :'mia' and status = 'queued';
+insert into notifications (business_id, appointment_id, kind, starts_at, status, claimed_at)
+  select :'OTHER', :'mia', 'changed', now() + interval '14 days', 'sent', now() - interval '23 hours'
+    from generate_series(1, 20);
+select test.book_online('other-mail', :'CUT_O', 14, 17, 'Noa', repeat('h', 43)) as noa \gset
+-- "Superseded" would be reason enough, so this has to be the newest.
+update notifications set created_at = clock_timestamp() where appointment_id = :'mia' and status = 'queued';
+set role service_role;
+select test.eq((select string_agg(email, ',') from claim_notifications(100)), 'noa@example.com',
+  'nobody is written to more than twenty times a day');
+select test.eq((select problem from notifications where appointment_id = :'mia' and status = 'skipped'),
+  'too_many', 'and that is why');
+reset role;
+update notifications set claimed_at = now() - interval '25 hours' where appointment_id = :'mia';
+update notifications set status = 'queued', finished_at = null, claimed_at = null
+ where appointment_id = :'mia' and problem = 'too_many';
+set role service_role;
+select test.eq((select string_agg(email, ',') from claim_notifications(100)), 'mia@example.com',
+  'the next day they are');
+reset role;
+
+-- The first time anything is sent after a year without.
 insert into notifications (business_id, appointment_id, kind, starts_at, created_at, due_at)
   select :'OTHER', :'mia', 'changed', now() - interval '1 day', now() - interval '9 days', now() - interval '9 days'
     from generate_series(1, 1200);

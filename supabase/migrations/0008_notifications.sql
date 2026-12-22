@@ -222,6 +222,15 @@ begin
              and newer.created_at > w.created_at) then 'superseded'
         when w.starts_at <= now() or w.created_at < now() - interval '2 days' then 'too_late'
         when coalesce(btrim(c.email), '') = '' then 'no_address'
+        -- Anyone can type somebody else's address into the booking form, and
+        -- a salon can move an online booking all day long.
+        when (
+          select count(*)
+            from public.notifications told
+            join public.appointments theirs on theirs.id = told.appointment_id
+           where theirs.customer_id = c.id
+             and told.status in ('sending', 'sent', 'simulated')
+             and told.claimed_at > now() - interval '1 day') >= 20 then 'too_many'
       end as pointless
       from waiting w
       join public.appointments a on a.id = w.appointment_id
