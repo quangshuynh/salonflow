@@ -31,7 +31,7 @@ export function TimeZoneForm({ current, zones }: { current: string; zones: strin
   }
 
   return (
-    <form onSubmit={save} aria-busy={pending}>
+    <form method="post" onSubmit={save} aria-busy={pending}>
       <FieldGroup>
         <FormField
           label="City"

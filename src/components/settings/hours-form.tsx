@@ -40,7 +40,7 @@ export function HoursForm({ hours }: { hours: DayWindow[] }) {
   }
 
   return (
-    <form onSubmit={save} noValidate aria-busy={pending} className="flex flex-col gap-4">
+    <form method="post" onSubmit={save} noValidate aria-busy={pending} className="flex flex-col gap-4">
       <WeekEditor
         value={rows}
         onChange={setRows}

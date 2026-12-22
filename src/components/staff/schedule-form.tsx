@@ -62,7 +62,7 @@ export function ScheduleForm({
   }
 
   return (
-    <form onSubmit={save} noValidate aria-busy={pending} className="flex flex-col gap-6">
+    <form method="post" onSubmit={save} noValidate aria-busy={pending} className="flex flex-col gap-6">
       <div className="flex flex-col gap-4">
         <SwitchRow
           label="Works whenever the salon is open"

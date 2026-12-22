@@ -97,7 +97,7 @@ export function OnlineBookingForm({ defaultValues }: { defaultValues: BookingSet
       {defaultValues.enabled && defaultValues.slug && (
         <BookingLink path={bookingPath(defaultValues.slug)} />
       )}
-      <form onSubmit={handleSubmit(save)} noValidate aria-busy={pending}>
+      <form method="post" onSubmit={handleSubmit(save)} noValidate aria-busy={pending}>
         <FieldGroup>
           <Controller
             control={control}

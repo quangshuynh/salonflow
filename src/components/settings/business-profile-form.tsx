@@ -43,7 +43,7 @@ export function BusinessProfileForm({ defaultValues }: { defaultValues: Business
   }
 
   return (
-    <form onSubmit={handleSubmit(save)} noValidate aria-busy={pending}>
+    <form method="post" onSubmit={handleSubmit(save)} noValidate aria-busy={pending}>
       <FieldGroup>
         <FormField label="Name" error={errors.name}>
           {(field) => <Input {...field} {...register("name")} defaultValue={defaultValues.name} autoComplete="organization" required />}

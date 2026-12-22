@@ -74,7 +74,7 @@ function ReminderForm({ current }: { current: number | null }) {
   }
 
   return (
-    <form onSubmit={save} aria-busy={pending}>
+    <form method="post" onSubmit={save} aria-busy={pending}>
       <FieldGroup>
         <FormField
           label="Remind customers"
