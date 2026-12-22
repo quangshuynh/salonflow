@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
+import { redirect } from "next/navigation";
 
 import { demoOffset } from "@/features/demo/clock";
 import { getDemo } from "@/features/demo/store";
@@ -20,7 +21,8 @@ export const getBusinessSettings = cache(async (): Promise<BusinessSettings> => 
   // RLS scopes businesses to the caller's own business, so no id filter.
   const { data, error } = await supabase.from("businesses").select(COLUMNS).maybeSingle();
   if (error) throw error;
-  if (!data) throw new Error("No business found for the current user");
+  // The layout says the same, but pages are rendered at the same time as it.
+  if (!data) redirect("/onboarding");
   // A salon has at most one of each, which the client's own guess at the
   // types can't know.
   return mapBusiness(data as unknown as BusinessRow);
