@@ -51,7 +51,7 @@ function words(kind: NotificationKind, { status, salon }: Booking): Words {
         opening:
           status === "pending"
             ? `Your request has changed. ${waiting}`
-            : "Your appointment has changed. This is how it stands now.",
+            : `Your appointment has changed. ${salon.name} is expecting you at the time below.`,
       };
     case "reminder":
       return { news: "Reminder", opening: `${salon.name} is expecting you soon.` };
@@ -89,7 +89,9 @@ export function writeEmail({
     // Anyone can type anyone's address into a public form.
     footer: sentence(
       kind === "requested" || kind === "booked"
-        ? `Someone booked at ${salon.name} with this email address. If it wasn't you, cancel it from the link above`
+        ? `Someone booked at ${salon.name} with this email address. If it wasn't you, ${
+            booking.canChange ? "cancel it from the link above" : `tell ${salon.name}`
+          }`
         : `You're getting this because of a booking at ${salon.name}`
     ),
   };

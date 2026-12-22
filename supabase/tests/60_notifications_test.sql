@@ -102,6 +102,20 @@ select test.eq((select status::text from appointments where id = :'mona'), 'pend
   'a move the salon has to approve waits for it');
 select test.eq(test.waiting(:'mona'), 'changed', 'and is announced once, as a change');
 
+-- The salon finds another time first and says yes to that. They asked for
+-- noon, so "confirmed" alone would have them there at noon.
+select test.book_online('mail-salon', :'CUT', 7, 12, 'Nell', repeat('n', 43)) as nell \gset
+update appointments
+   set starts_at = starts_at + interval '4 hours', ends_at = ends_at + interval '4 hours'
+ where id = :'nell';
+update appointments set status = 'confirmed' where id = :'nell';
+select test.eq(test.waiting(:'nell'), 'changed',
+  'an answer never hides a new time that they haven''t heard about');
+update notifications set status = 'sent' where appointment_id = :'nell' and status = 'queued';
+update appointments set status = 'cancelled' where id = :'nell';
+update appointments set status = 'confirmed' where id = :'nell';
+select test.eq(test.waiting(:'nell'), 'confirmed', 'once they have, it is only an answer again');
+
 -- ── Who isn't written to ─────────────────────────────────────────────────
 
 insert into customers (id, business_id, name, email) values

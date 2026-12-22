@@ -104,6 +104,21 @@ describe("what customers are written", () => {
     expect(write("booked", paused).text).toContain("You can cancel it until Sunday");
   });
 
+  it("doesn't tell a stranger to cancel what can't be cancelled any more", () => {
+    // Anyone can type anyone's address, also for a visit this afternoon.
+    expect(write("booked").text).toContain("cancel it from the link above");
+    const today = write("booked", { ...CONFIRMED, canChange: false }).text;
+    expect(today).not.toContain("cancel it");
+    expect(today).toContain("If it wasn't you, tell Glow & Co.");
+  });
+
+  it("says that somebody is expected along with the time that changed", () => {
+    // It can be the first thing they hear after asking for another one.
+    expect(write("changed").text).toContain(
+      "Your appointment has changed. Glow & Co. is expecting you at the time below."
+    );
+  });
+
   it("treats everything people typed as text", () => {
     const { html, text } = write("booked", {
       ...CONFIRMED,

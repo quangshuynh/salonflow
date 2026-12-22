@@ -93,12 +93,17 @@ declare
   by_customer constant boolean :=
     coalesce(current_setting('salonflow.actor', true), '') = 'customer';
   message public.notification_kind;
+  untold  boolean := false;
 begin
   -- Whatever hasn't gone out yet describes the booking as it was.
   if tg_op = 'UPDATE' then
-    update public.notifications n
-       set status = 'skipped', problem = 'superseded', finished_at = now()
-     where n.appointment_id = new.id and n.status = 'queued';
+    with overtaken as (
+      update public.notifications n
+         set status = 'skipped', problem = 'superseded', finished_at = now()
+       where n.appointment_id = new.id and n.status = 'queued'
+      returning n.kind
+    )
+    select coalesce(bool_or(o.kind = 'changed'), false) into untold from overtaken o;
   end if;
 
   -- Putting the books straight afterwards is between the salon and itself.
@@ -116,7 +121,8 @@ begin
     -- Says whether it still has to be confirmed, so one message is enough.
     message := 'changed';
   elsif new.status = 'confirmed' and old.status in ('pending', 'cancelled') then
-    message := 'confirmed';
+    -- "Confirmed" would pass over a new time that they haven't heard about.
+    message := case when untold then 'changed' else 'confirmed' end;
   end if;
 
   if message is not null then
