@@ -14,6 +14,7 @@
     "test:stack": "vitest run --config vitest.stack.config.mts",
     "test:e2e": "playwright test --project=demo",
     "test:e2e:stack": "playwright test --project=stack",
+    "pictures": "playwright test --project=pictures",
     "demo": "node scripts/demo.mjs",
     "stack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs start",
     "stack:dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-stack.mjs dev",
