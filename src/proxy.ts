@@ -1,28 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
+import { HOME, isForStrangers, needsSignIn } from "@/features/auth/paths";
 import { getSupabaseEnv } from "@/lib/db/env";
-
-/** URL prefixes that belong to the (dashboard) group and require a session. */
-const PROTECTED_PREFIXES = [
-  "/dashboard",
-  "/calendar",
-  "/appointments",
-  "/customers",
-  "/staff",
-  "/services",
-  "/reports",
-  "/settings",
-  "/onboarding",
-];
-
-const AUTH_PAGES = ["/login", "/signup"];
-
-function startsWithAny(pathname: string, prefixes: string[]): boolean {
-  return prefixes.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-}
 
 /**
  * Refreshes the Supabase auth session on every request and enforces
@@ -40,13 +20,14 @@ export async function proxy(request: NextRequest) {
   }
 
   let response = NextResponse.next({ request });
+  let noStore: [name: string, value: string][] = [];
 
   const supabase = createServerClient(env.url, env.key, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value)
         );
@@ -54,6 +35,9 @@ export async function proxy(request: NextRequest) {
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
         );
+        // These keep the answer, and the session in it, out of shared caches.
+        noStore = Object.entries(headers);
+        noStore.forEach(([name, value]) => response.headers.set(name, value));
       },
     },
   });
@@ -62,20 +46,22 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
+  /** Takes a renewed session along: the old one can't be renewed twice. */
+  const goTo = (path: string) => {
+    const redirect = NextResponse.redirect(new URL(path, request.url));
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    noStore.forEach(([name, value]) => redirect.headers.set(name, value));
+    return redirect;
+  };
 
-  if (!user && startsWithAny(pathname, PROTECTED_PREFIXES)) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+  const { pathname, search } = request.nextUrl;
+  if (!user && needsSignIn(pathname)) {
+    const worthReturningTo = request.method === "GET" && pathname !== HOME;
+    return goTo(
+      worthReturningTo ? `/login?next=${encodeURIComponent(pathname + search)}` : "/login"
+    );
   }
-
-  if (user && startsWithAny(pathname, AUTH_PAGES)) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
-  }
-
+  if (user && isForStrangers(pathname)) return goTo(HOME);
   return response;
 }
 
