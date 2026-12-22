@@ -71,7 +71,8 @@ bytes. It does two jobs:
   database keeps only its hash. Links in emails are separate ones, made when
   the email goes out.
 
-A link stops working 30 days after the visit.
+A link stops working 30 days after the visit. From then on, and at any other
+salon, sending the same token again is refused instead of answered.
 
 ## Time
 

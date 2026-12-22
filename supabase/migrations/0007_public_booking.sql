@@ -448,11 +448,17 @@ begin
   perform set_config('salonflow.actor', 'customer', true);
 
   -- A double click, or a retry after a lost response, carries the same token.
-  -- Let the first one finish, then give its booking back.
+  -- Let the first one finish, then give its booking back: here, and for as
+  -- long as its link would open it.
   perform pg_advisory_xact_lock(hashtextextended('booking:' || p_token, 0));
-  select l.appointment_id into existing_id
-    from private.booking_links l where l.token_hash = hash;
-  if found then
+  if exists (select 1 from private.booking_links l where l.token_hash = hash) then
+    select a.id into existing_id
+      from public.appointments a
+      join public.businesses b on b.id = a.business_id
+     where a.id = private.booking_for_link(p_token) and b.slug = p_slug;
+    if not found then
+      raise exception 'invalid_link' using errcode = '22023';
+    end if;
     return private.booking_details(existing_id);
   end if;
 

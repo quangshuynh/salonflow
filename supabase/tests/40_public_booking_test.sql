@@ -176,6 +176,9 @@ select test.eq(
   (select count(*) from appointments where business_id = :'SALON'), 1::bigint,
   'repeat: and does not make another');
 set role anon;
+select test.raises_message(
+  format($$select test.book_online('first', test.la(7, '13:00'), slug => 'other-salon', service => %L)$$, :'CUT_O'),
+  'invalid_link', 'repeat: at another salon it is no repeat, and nothing it may know about');
 
 -- ── Times that can't be had ──────────────────────────────────────────────
 
@@ -417,6 +420,8 @@ insert into private.booking_links (token_hash, appointment_id)
 values (sha256(convert_to(test.token('old'), 'UTF8')), '40000000-0000-4000-8000-0000000000f2');
 set role anon;
 select test.ok(get_booking(test.token('old')) is null, 'link: stops working a month after the visit');
+select test.raises_message($$select test.book_online('old', test.la(7, '13:00'))$$,
+  'invalid_link', 'link: and says nothing more when booking with it either');
 
 -- ═════════════════════════════════════════════════════════════════════════
 -- Salons that answer each request themselves
