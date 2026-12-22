@@ -14,8 +14,8 @@ export function BookingError({ error, retry }: ErrorInfo) {
     <BookingMessage title="This page didn't load">
       <div role="alert">
         <p>
-          We couldn&apos;t reach the salon&apos;s calendar. Nothing has been booked, moved or
-          cancelled by this. Try again in a moment.
+          We couldn&apos;t reach the salon&apos;s calendar, so we can&apos;t show how things
+          stand. Try again in a moment.
         </p>
         <Reference error={error} className="mt-2 text-sm" />
       </div>

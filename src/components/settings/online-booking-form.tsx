@@ -105,7 +105,7 @@ export function OnlineBookingForm({ defaultValues }: { defaultValues: BookingSet
             render={({ field }) => (
               <SwitchRow
                 label="Take bookings online"
-                hint="When this is off, your page shows your services and hours, and asks people to call."
+                hint="While this is off, only you and your team can open the page."
                 checked={field.value}
                 onChange={field.onChange}
               />

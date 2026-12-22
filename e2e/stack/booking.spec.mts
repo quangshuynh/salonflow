@@ -158,7 +158,10 @@ test("a booking that can't be read says so, and can be read again", async ({ pag
   const link = { booking: booking.page };
   await town.trouble(link, [{ path: "/rpc/get_booking", fail: true }]);
   await page.goto(booking.page);
-  await expect(problemOn(page)).toContainText("Nothing has been booked, moved or cancelled");
+  const problem = problemOn(page);
+  await expect(problem).toContainText("can't show how things stand");
+  // It's shown after a change too, and doesn't know what became of that.
+  await expect(problem).not.toContainText(/nothing has been/i);
   // Nothing about the inside of the system.
   await expect(page.getByText(/unreachable|PGRST|503/i)).toHaveCount(0);
 
