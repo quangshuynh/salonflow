@@ -31,7 +31,7 @@ port = 54524
 [auth]
 enabled = true
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["http://localhost:3000/**", "http://localhost:3110/**"]
+additional_redirect_urls = ["http://localhost:3000/**", "http://localhost:3120/**"]
 minimum_password_length = 8
 enable_signup = true
 enable_anonymous_sign_ins = false
@@ -39,6 +39,19 @@ enable_anonymous_sign_ins = false
 [auth.email]
 enable_signup = true
 enable_confirmations = false
+# A computer that was left signed in isn't enough to change the password.
+secure_password_change = true
+
+# A hosted project needs these two as well: docs/supabase-setup.md. Their
+# links work in whichever browser they are opened, and the one for a new
+# password isn't used up by a mail scanner that opens it first.
+[auth.email.template.confirmation]
+subject = "Confirm your email address"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Choose a new password for SalonFlow"
+content_path = "./supabase/templates/recovery.html"
 
 # Not used by the app.
 [realtime]

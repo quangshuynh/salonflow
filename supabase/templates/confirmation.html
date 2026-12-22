@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Confirm your email address</title>
+  </head>
+  <body style="margin: 0; background: #ffffff; color: #18181b; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px">
+    <div style="max-width: 480px; margin: 0 auto; padding: 32px 16px">
+      <p style="margin: 0 0 16px">Hello,</p>
+      <p style="margin: 0 0 24px">Confirm that this is your email address, and finish setting up your salon on SalonFlow.</p>
+      <p style="margin: 0 0 24px">
+        <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}" style="display: inline-block; padding: 11px 18px; border-radius: 8px; background: #007a55; color: #ffffff; font-weight: 600; text-decoration: none">Confirm my address</a>
+      </p>
+      <p style="margin: 0; color: #52525b; font-size: 14px; line-height: 21px">If you didn't sign up, you can ignore this email.</p>
+    </div>
+  </body>
+</html>
