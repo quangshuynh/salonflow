@@ -81,9 +81,34 @@ export type DayAvailability = {
 };
 
 /** Why one person can't take an appointment at a given time. */
-export type StaffTimeProblem =
-  | "closed"
-  | "outside-hours"
-  | "break"
-  | "time-off"
-  | "busy";
+export const STAFF_TIME_PROBLEMS = [
+  "closed",
+  "outside-hours",
+  "break",
+  "time-off",
+  "busy",
+] as const;
+export type StaffTimeProblem = (typeof STAFF_TIME_PROBLEMS)[number];
+
+export type TimeOff = {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  reason: string | null;
+};
+
+/** One person's working pattern and leave, as the salon sees it. */
+export type TeamSchedule = {
+  staffId: string;
+  /** The hours they actually work, whoever sets them. */
+  hours: DayWindow[];
+  breaks: DayWindow[];
+  timeOff: TimeOff[];
+};
+
+export type SalonSchedule = {
+  /** When the salon is open. */
+  hours: DayWindow[];
+  closures: (Closure & { id: string })[];
+  team: TeamSchedule[];
+};

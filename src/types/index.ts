@@ -6,6 +6,14 @@ export type Service = {
   category: ServiceCategory;
   durationMin: number;
   price: number;
+  description: string | null;
+  /** Preparation and clean-up kept free around the appointment. */
+  bufferBeforeMin: number;
+  bufferAfterMin: number;
+  /** False once retired: still in past appointments, no longer on the menu. */
+  isActive: boolean;
+  /** Whether customers can book it themselves. */
+  onlineBooking: boolean;
 };
 
 export type StaffRole =
@@ -20,6 +28,12 @@ export type StaffMember = {
   name: string;
   role: StaffRole;
   initials: string;
+  /** False once they have left: still in past appointments. */
+  isActive: boolean;
+  /** Whether customers can choose them. */
+  onlineBooking: boolean;
+  /** Works whenever the salon is open, rather than their own hours. */
+  followsBusinessHours: boolean;
 };
 
 export type Customer = {
@@ -29,8 +43,10 @@ export type Customer = {
   phone: string;
   createdAt: string;
   lastVisit: string | null;
+  nextVisit: string | null;
   totalVisits: number;
   totalSpent: number;
+  noShows: number;
 };
 
 export type AppointmentStatus =
@@ -40,6 +56,8 @@ export type AppointmentStatus =
   | "cancelled"
   | "no-show";
 
+export type AppointmentSource = "staff" | "online";
+
 export type Appointment = {
   id: string;
   customerId: string;
@@ -48,10 +66,44 @@ export type Appointment = {
   startsAt: string;
   endsAt: string;
   status: AppointmentStatus;
+  /** What it cost when it was booked, whatever the service costs now. */
+  price: number;
+  source: AppointmentSource;
+  /**
+   * Online bookings: whether the customer asked for this person or would have
+   * taken anyone. Null when the salon made the booking.
+   */
+  staffRequested: boolean | null;
+  /** As typed on the booking page, which may differ from the customer record. */
+  contactName: string | null;
+  contactPhone: string | null;
+  customerNote: string | null;
+  staffNote: string | null;
+  /** Booked over another appointment on purpose. */
+  overlapAllowed: boolean;
+  createdAt: string;
 };
 
 export type AppointmentWithRelations = Appointment & {
   customer: Customer;
   staff: StaffMember;
   service: Service;
+};
+
+export type AppointmentActor = "staff" | "customer" | "system";
+
+/** One entry in an appointment's history. */
+export type AppointmentEvent = {
+  id: string;
+  kind: "booked" | "moved" | "status";
+  actor: AppointmentActor;
+  /** The member of staff, when it was one and they still have an account. */
+  actorName: string | null;
+  createdAt: string;
+  fromStatus: AppointmentStatus | null;
+  toStatus: AppointmentStatus | null;
+  fromStartsAt: string | null;
+  toStartsAt: string | null;
+  fromStaffId: string | null;
+  toStaffId: string | null;
 };

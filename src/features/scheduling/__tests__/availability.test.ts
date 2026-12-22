@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { checkStaffTime, findAvailability } from "@/features/scheduling/availability";
+import {
+  findAvailability,
+  staffTimeProblems,
+  workingTime,
+} from "@/features/scheduling/availability";
 import type { AvailabilityQuery, StaffSchedule } from "@/features/scheduling/types";
 import { toZoned } from "@/lib/time";
 
@@ -213,7 +217,7 @@ describe("findAvailability: clock changes", () => {
   });
 });
 
-describe("checkStaffTime", () => {
+describe("staffTimeProblems", () => {
   const base = {
     timeZone: LA,
     closures: [],
@@ -221,14 +225,14 @@ describe("checkStaffTime", () => {
   };
   const nine = Date.parse("2026-06-15T16:00:00Z");
 
-  it("says nothing when the person is free", () => {
-    expect(checkStaffTime({ ...base, staff: person(), startsAt: nine })).toBeNull();
+  it("finds nothing when the person is free", () => {
+    expect(staffTimeProblems({ ...base, staff: person(), startsAt: nine })).toEqual([]);
   });
 
   it("accepts a time off the public grid, which only the salon can use", () => {
     expect(
-      checkStaffTime({ ...base, staff: person(), startsAt: nine + 7 * 60_000 })
-    ).toBeNull();
+      staffTimeProblems({ ...base, staff: person(), startsAt: nine + 7 * 60_000 })
+    ).toEqual([]);
   });
 
   it.each([
@@ -238,6 +242,86 @@ describe("checkStaffTime", () => {
     ["time-off", {}, person({ timeOff: [busy("2026-06-15T15:00Z", "2026-06-16T01:00Z")] })],
     ["busy", {}, person({ busy: [busy("2026-06-15T16:30Z", "2026-06-15T17:30Z")] })],
   ])("names the problem: %s", (problem, overrides, staff) => {
-    expect(checkStaffTime({ ...base, ...overrides, staff, startsAt: nine })).toBe(problem);
+    expect(staffTimeProblems({ ...base, ...overrides, staff, startsAt: nine })).toEqual([
+      problem,
+    ]);
+  });
+
+  it("names every problem at once, so nobody is asked twice", () => {
+    expect(
+      staffTimeProblems({
+        ...base,
+        startsAt: nine,
+        staff: person({
+          breaks: [window(1, "09:30", "09:45")],
+          busy: [busy("2026-06-15T16:30Z", "2026-06-15T17:30Z")],
+        }),
+      })
+    ).toEqual(["break", "busy"]);
+  });
+
+  it("still notices another appointment on a day the salon is closed", () => {
+    expect(
+      staffTimeProblems({
+        ...base,
+        startsAt: nine,
+        closures: [{ startsOn: MONDAY, endsOn: MONDAY, reason: null }],
+        staff: person({ busy: [busy("2026-06-15T16:30Z", "2026-06-15T17:30Z")] }),
+      })
+    ).toEqual(["closed", "busy"]);
+  });
+});
+
+describe("workingTime", () => {
+  const on = (
+    date: string,
+    staff: Partial<StaffSchedule> = {},
+    closures: AvailabilityQuery["closures"] = []
+  ) =>
+    workingTime({ staff: person(staff), closures, date, timeZone: LA }).map(
+      ({ startsAt, endsAt }) =>
+        [startsAt, endsAt].map((instant) => toZoned(instant, LA).minutes / 60)
+    );
+
+  it("is the day's hours with breaks and leave taken out", () => {
+    const hours = [window(1, "09:00", "17:00")];
+    expect(on(MONDAY, { hours })).toEqual([[9, 17]]);
+    expect(on(MONDAY, { hours, breaks: [window(1, "12:00", "13:00")] })).toEqual([
+      [9, 12],
+      [13, 17],
+    ]);
+    // Leave from 3 PM, running on past the end of the day.
+    expect(
+      on(MONDAY, {
+        hours,
+        breaks: [window(1, "12:00", "13:00")],
+        timeOff: [busy("2026-06-15T22:00Z", "2026-06-17T00:00Z")],
+      })
+    ).toEqual([
+      [9, 12],
+      [13, 15],
+    ]);
+  });
+
+  it("is nothing on a day off, on leave, or when the salon is closed", () => {
+    const hours = [window(1, "09:00", "17:00")];
+    expect(on("2026-06-16", { hours })).toEqual([]);
+    expect(
+      on(MONDAY, { hours, timeOff: [busy("2026-06-15T07:00Z", "2026-06-16T07:00Z")] })
+    ).toEqual([]);
+    expect(
+      on(MONDAY, { hours }, [{ startsOn: "2026-06-14", endsOn: "2026-06-16", reason: null }])
+    ).toEqual([]);
+  });
+
+  it("counts real hours when the clocks change during a shift", () => {
+    // Sunday 8 March 2026: 2 AM becomes 3 AM, so midnight to 6 AM is 5 hours.
+    const [shift] = workingTime({
+      staff: person({ hours: [window(0, "00:00", "06:00")] }),
+      closures: [],
+      date: "2026-03-08",
+      timeZone: LA,
+    });
+    expect((shift.endsAt - shift.startsAt) / 3_600_000).toBe(5);
   });
 });

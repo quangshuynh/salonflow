@@ -24,9 +24,10 @@ import {
  *
  * The same rules are enforced again by the database when the booking is
  * written (migration 0007): this decides what to offer, that decides what to
- * accept. scripts/run-db-tests.mjs compares the two over clock changes.
+ * accept. tests/integration/availability-parity.test.ts compares the two over
+ * clock changes.
  *
- * The rules, in the order they are reported:
+ * The rules:
  *  - the salon isn't closed that day
  *  - the appointment fits inside one stretch of working hours
  *  - it doesn't run into a break
@@ -71,11 +72,12 @@ function staffDay(staff: StaffSchedule, weekday: number, clock: DayClock): Staff
   };
 }
 
-function problemAt(
+/** Everything in the way of one start time, worked out only as far as asked. */
+function* problemsAt(
   day: StaffDay,
   startsAt: number,
   service: ServiceTiming
-): Exclude<StaffTimeProblem, "closed"> | null {
+): Generator<Exclude<StaffTimeProblem, "closed">> {
   const appointment = {
     startsAt,
     endsAt: startsAt + service.durationMin * MINUTE_MS,
@@ -89,11 +91,14 @@ function problemAt(
     (window) =>
       window.startsAt <= appointment.startsAt && appointment.endsAt <= window.endsAt
   );
-  if (!withinHours) return "outside-hours";
-  if (day.breaks.some((pause) => overlaps(pause, appointment))) return "break";
-  if (day.timeOff.some((leave) => overlaps(leave, occupied))) return "time-off";
-  if (day.busy.some((taken) => overlaps(taken, occupied))) return "busy";
-  return null;
+  if (!withinHours) yield "outside-hours";
+  if (day.breaks.some((pause) => overlaps(pause, appointment))) yield "break";
+  if (day.timeOff.some((leave) => overlaps(leave, occupied))) yield "time-off";
+  if (day.busy.some((taken) => overlaps(taken, occupied))) yield "busy";
+}
+
+function isFree(day: StaffDay, startsAt: number, service: ServiceTiming): boolean {
+  return problemsAt(day, startsAt, service).next().done === true;
 }
 
 /**
@@ -133,7 +138,7 @@ export function findAvailability(query: AvailabilityQuery): DayAvailability[] {
       if (startsAt < earliest || !clock.exists(minutes)) continue;
 
       const staffIds = working
-        .filter((day) => problemAt(day, startsAt, service) === null)
+        .filter((day) => isFree(day, startsAt, service))
         .map(({ staffId }) => staffId);
       if (staffIds.length > 0) slots.push({ startsAt, staffIds });
     }
@@ -143,11 +148,11 @@ export function findAvailability(query: AvailabilityQuery): DayAvailability[] {
 }
 
 /**
- * Whether one person can take an appointment at an exact time, ignoring the
- * rules that only bind customers (notice, how far ahead, the grid). The salon
- * is allowed to book anyway; this is what lets it do so knowingly.
+ * Everything against one person taking an appointment at an exact time,
+ * leaving out the rules that only bind customers (notice, how far ahead, the
+ * grid). The salon may book anyway; this is what lets it do so knowingly.
  */
-export function checkStaffTime({
+export function staffTimeProblems({
   staff,
   closures,
   service,
@@ -159,9 +164,37 @@ export function checkStaffTime({
   service: ServiceTiming;
   startsAt: number;
   timeZone: string;
-}): StaffTimeProblem | null {
+}): StaffTimeProblem[] {
   const { date } = toZoned(startsAt, timeZone);
-  if (closureOn(closures, date)) return "closed";
   const day = staffDay(staff, weekdayOf(date), dayClock(date, timeZone));
-  return problemAt(day, startsAt, service);
+  const problems = [...problemsAt(day, startsAt, service)];
+  if (!closureOn(closures, date)) return problems;
+  // The salon being shut covers whatever the person's own hours would say.
+  return ["closed", ...problems.filter((problem) => problem !== "outside-hours")];
+}
+
+/** When one person actually works on a date: hours, less breaks and leave. */
+export function workingTime({
+  staff,
+  closures,
+  date,
+  timeZone,
+}: {
+  staff: Pick<StaffSchedule, "staffId" | "hours" | "breaks" | "timeOff">;
+  closures: Closure[];
+  date: LocalDate;
+  timeZone: string;
+}): Interval[] {
+  if (closureOn(closures, date)) return [];
+  const day = staffDay({ ...staff, busy: [] }, weekdayOf(date), dayClock(date, timeZone));
+  return [...day.breaks, ...day.timeOff].reduce(
+    (left, gone) =>
+      left.flatMap((stretch) =>
+        [
+          { startsAt: stretch.startsAt, endsAt: Math.min(stretch.endsAt, gone.startsAt) },
+          { startsAt: Math.max(stretch.startsAt, gone.endsAt), endsAt: stretch.endsAt },
+        ].filter(({ startsAt, endsAt }) => startsAt < endsAt)
+      ),
+    day.hours
+  );
 }

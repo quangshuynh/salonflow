@@ -1,0 +1,80 @@
+import { z } from "zod";
+
+import { daysBetween, isLocalDate } from "@/lib/time";
+
+const minutes = z.number().int().min(0).max(1440);
+
+/** One stretch of a weekday, in minutes after midnight on the salon's clock. */
+const windowSchema = z
+  .object({ weekday: z.number().int().min(0).max(6), startsMin: minutes, endsMin: minutes })
+  .refine(({ startsMin, endsMin }) => startsMin < endsMin, {
+    path: ["endsMin"],
+    error: "The end has to be after the start",
+  });
+
+/** A week of them. Two on the same day may meet, but not overlap. */
+export const weekSchema = z
+  .array(windowSchema)
+  .max(70)
+  .superRefine((windows, context) => {
+    windows.forEach((window, index) => {
+      const clash = windows.some(
+        (other, otherIndex) =>
+          otherIndex < index &&
+          other.weekday === window.weekday &&
+          other.startsMin < window.endsMin &&
+          window.startsMin < other.endsMin
+      );
+      if (clash) {
+        context.addIssue({
+          code: "custom",
+          path: [index, "startsMin"],
+          message: "This overlaps another time on the same day",
+        });
+      }
+    });
+  });
+
+/** Aborts, so that nothing goes on to compare a date that isn't one. */
+const date = z
+  .string({ error: "Pick a date" })
+  .refine(isLocalDate, { error: "Pick a date", abort: true });
+const reason = z.string().trim().max(80, "Keep it to 80 characters or fewer");
+const YEAR = 366;
+
+export const closureSchema = z
+  .object({ startsOn: date, endsOn: date, reason })
+  .refine(({ startsOn, endsOn }) => startsOn <= endsOn, {
+    path: ["endsOn"],
+    error: "The last day can't be before the first",
+  })
+  .refine(({ startsOn, endsOn }) => daysBetween(startsOn, endsOn) <= YEAR, {
+    path: ["endsOn"],
+    error: "Close for a year at most",
+  });
+
+export type ClosureValues = z.infer<typeof closureSchema>;
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time");
+
+export const timeOffSchema = z
+  .object({
+    allDay: z.boolean(),
+    startsOn: date,
+    endsOn: date,
+    /** Ignored when `allDay`. */
+    startsAt: time,
+    endsAt: time,
+    reason,
+  })
+  .refine(
+    ({ allDay, startsOn, endsOn, startsAt, endsAt }) =>
+      allDay ? startsOn <= endsOn : `${startsOn}T${startsAt}` < `${endsOn}T${endsAt}`,
+    { path: ["endsOn"], error: "The end has to be after the start" }
+  )
+  .refine(({ startsOn, endsOn }) => daysBetween(startsOn, endsOn) < YEAR, {
+    path: ["endsOn"],
+    error: "Time off can be a year at most",
+  });
+
+export type TimeOffValues = z.infer<typeof timeOffSchema>;
