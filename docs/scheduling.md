@@ -51,6 +51,8 @@ the rule is a constraint and not a check:
 - For appointments booked over another on purpose, which the constraint
   skips, a lock per person makes writers take turns before they look. The
   lock's name has the salon in it, so that nobody at another salon can hold it.
+- A request keeps its time from the moment it is made. If the salon books over
+  it on purpose, it can still be confirmed.
 - If a customer who doesn't mind who they see loses one person's slot, the
   next person who is free gets it. Otherwise they are told, keep everything
   they typed, and get that day's remaining times.

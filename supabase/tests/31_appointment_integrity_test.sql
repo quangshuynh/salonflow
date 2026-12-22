@@ -16,6 +16,7 @@
 \set FIRST    '31000000-0000-4000-8000-0000000000f1'
 \set SECOND   '31000000-0000-4000-8000-0000000000f2'
 \set DOUBLE   '31000000-0000-4000-8000-0000000000f3'
+\set ASKED    '31000000-0000-4000-8000-0000000000f4'
 
 insert into auth.users (id, email) values
   (:'USER', 'owner@integrity.example'), (:'USER_X', 'owner@other.example');
@@ -108,6 +109,20 @@ values (:'BIZ', :'CUST', :'STAFF_2', :'CUT', '2026-06-03 17:00+00', '2026-06-03 
 select test.raises(
   format($$select test.book(%L, %L, '2026-06-03 17:30+00', '2026-06-03 18:30+00', 'confirmed')$$, :'STAFF_2', :'CUT'),
   '23P01', 'double booking: the deliberate one still holds its time against everyone else');
+
+-- The salon books over a request it means to turn down, then thinks better
+-- of it. The request has held its time all along, so saying yes takes nothing.
+insert into appointments (id, business_id, customer_id, staff_id, service_id, starts_at, ends_at, status)
+values (:'ASKED', :'BIZ', :'CUST', :'STAFF', :'CUT', '2026-06-08 17:00+00', '2026-06-08 18:00+00', 'pending');
+insert into appointments (business_id, customer_id, staff_id, service_id, starts_at, ends_at, status, overlap_allowed)
+values (:'BIZ', :'CUST', :'STAFF', :'CUT', '2026-06-08 17:30+00', '2026-06-08 18:30+00', 'confirmed', true);
+select test.accepts(
+  format($$update appointments set status = 'confirmed' where id = %L$$, :'ASKED'),
+  'double booking: a request it was booked over can still be accepted');
+update appointments set status = 'cancelled' where id = :'ASKED';
+select test.raises(
+  format($$update appointments set status = 'confirmed' where id = %L$$, :'ASKED'),
+  '23P01', 'double booking: but not taken back once it had been let go');
 
 -- ── Moving ───────────────────────────────────────────────────────────────
 

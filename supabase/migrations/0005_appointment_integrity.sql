@@ -178,12 +178,15 @@ begin
   -- to one person's diary take turns: the check below then sees whatever the
   -- previous writer committed, instead of racing it.
   --
+  -- Accepting a request takes no time that it didn't already hold, whatever
+  -- has been booked over it since.
+  --
   -- The salon is part of the lock's name because this runs before anything
   -- has checked that the person works there. Staff ids are public: without
   -- it, a write at another salon could keep this one waiting.
   if new.status in ('pending', 'confirmed')
      and (retimed
-          or new.status is distinct from old.status
+          or old.status not in ('pending', 'confirmed')
           or new.overlap_allowed is distinct from old.overlap_allowed) then
     perform pg_advisory_xact_lock(
       hashtextextended('appointments:' || new.business_id || ':' || new.staff_id, 0));
