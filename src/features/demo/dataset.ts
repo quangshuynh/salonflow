@@ -6,10 +6,9 @@ import {
   DEMO_SERVICES,
   DEMO_TEAM,
   DEMO_TIME_ZONE,
-  FIRST_NAMES,
-  LAST_NAMES,
   type DemoMember,
 } from "@/features/demo/catalog";
+import { FIRST_NAMES, LAST_NAMES } from "@/features/demo/names";
 import type { Closure, DayWindow, Interval } from "@/features/scheduling/types";
 import type { BusinessSettings } from "@/features/settings/types";
 import {

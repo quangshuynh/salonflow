@@ -106,7 +106,7 @@ describe("what an owner's pages read", () => {
         getStaff(),
         getServices(),
       ]);
-      // Five weeks of history fit inside thirteen, so nothing is left out.
+      // Everything they have on record fits inside thirteen weeks.
       const taken = rows
         .filter(({ status }) => status === "completed")
         .reduce((sum, row) => sum + (row.price_cents as number), 0);
@@ -121,6 +121,15 @@ describe("what an owner's pages read", () => {
       const mine = new Set(rows.map(({ id }) => id));
       expect(today.appointments.every(({ id }) => mine.has(id))).toBe(true);
     }
+  });
+
+  it("compares takings only with a stretch the salon was there for", async () => {
+    // Nine weeks of records: two whole months to compare, but not two quarters.
+    become(harbor);
+    const [month, quarter] = await Promise.all([getReport(28), getReport(91)]);
+    expect(month.previous?.completed).toBeGreaterThan(0);
+    expect(quarter.totals.completed).toBeGreaterThan(month.totals.completed);
+    expect(quarter.previous).toBeNull();
   });
 });
 

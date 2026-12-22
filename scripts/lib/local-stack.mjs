@@ -3,7 +3,7 @@
  *
  * The salons are created the way real ones are: their owners sign up, and
  * everything after that goes through the REST API under row-level security.
- * Nothing here has, or needs, a key that skips those rules.
+ * Nothing here uses the key that skips those rules; only local-mail.mjs does.
  */
 
 import { spawnSync } from "node:child_process";
@@ -21,6 +21,7 @@ import {
   weekdayOf,
   zonedToInstant,
 } from "../../src/lib/time.ts";
+import { FIRST_NAMES, LAST_NAMES } from "../../src/features/demo/names.ts";
 import { root } from "./app.mjs";
 import { LOCAL_SALONS } from "./local-salons.mjs";
 
@@ -31,7 +32,7 @@ const CLI = "supabase@2.117.0";
 const SALONS_FILE = join(root, "supabase", "local-salons.json");
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
-const HISTORY_DAYS = 35;
+const HISTORY_DAYS = 63;
 const AHEAD_DAYS = 14;
 
 export class StackError extends Error {}
@@ -55,11 +56,14 @@ export function supabaseCli(args, { capture = false } = {}) {
 export function findStack() {
   const { status, stdout } = supabaseCli("status -o json", { capture: true });
   if (status !== 0) return null;
-  const { API_URL: url, PUBLISHABLE_KEY: key, MAILPIT_URL: mailbox } = JSON.parse(
-    stdout.slice(stdout.indexOf("{"), stdout.lastIndexOf("}") + 1)
-  );
+  const {
+    API_URL: url,
+    PUBLISHABLE_KEY: key,
+    SECRET_KEY: secretKey,
+    MAILPIT_URL: mailbox,
+  } = JSON.parse(stdout.slice(stdout.indexOf("{"), stdout.lastIndexOf("}") + 1));
   assertLocal(url);
-  return { url, key, mailbox };
+  return { url, key, secretKey, mailbox };
 }
 
 /** What the app has to be started with to use the stack instead of demo data. */
@@ -165,7 +169,11 @@ async function makeSalon(stack, salon, now) {
       owner_name: owner.name,
     })
   );
-  await must(client.from("businesses").update(business).eq("id", businessId));
+  // Everyone starts out taking bookings online; one of them has since paused.
+  const { online_booking_enabled: stillOnline, ...details } = business;
+  await must(
+    client.from("businesses").update({ ...details, online_booking_enabled: true }).eq("id", businessId)
+  );
   await must(client.rpc("replace_business_hours", { windows: salon.hours }));
 
   const today = todayIn(business.timezone, now);
@@ -185,9 +193,12 @@ async function makeSalon(stack, salon, now) {
     client,
     "customers",
     businessId,
-    salon.customers.map((customer, index) => ({
+    [...salon.customers, ...regulars(salon)].map((customer, index, { length }) => ({
       ...customer,
-      created_at: new Date(now.getTime() - (40 + index * 23) * DAY_MS).toISOString(),
+      // Some were there before the diary starts, and some have come since.
+      created_at: new Date(
+        now.getTime() - (HISTORY_DAYS * 2 * DAY_MS * (length - index)) / length
+      ).toISOString(),
     }))
   );
   const staff = await insertAll(
@@ -236,6 +247,12 @@ async function makeSalon(stack, salon, now) {
 
   const diary = fillDiary({ salon, team, customers, today, now });
   await insertAll(client, "appointments", businessId, diary);
+  const bookings = await bookOnline(stack, { salon, services, today });
+  if (!stillOnline) {
+    await must(
+      client.from("businesses").update({ online_booking_enabled: false }).eq("id", businessId)
+    );
+  }
 
   return {
     key: salon.key,
@@ -243,9 +260,7 @@ async function makeSalon(stack, salon, now) {
     email: owner.email,
     password,
     bookingPage: `/book/${business.slug}`,
-    bookings: business.online_booking_enabled
-      ? await bookOnline(stack, { salon, services, today })
-      : [],
+    bookings,
   };
 }
 
@@ -268,12 +283,29 @@ function insertAll(client, table, businessId, rows) {
   );
 }
 
-/** Five weeks behind the salon and two ahead: the same ones on every run. */
+/** Enough other customers that nobody comes in every day. */
+function regulars({ key, regulars: count }) {
+  const random = randomFrom(`${key} customers`);
+  const offset = Math.floor(random() * LAST_NAMES.length);
+  return Array.from({ length: count }, (_, index) => {
+    const first = FIRST_NAMES[index % FIRST_NAMES.length];
+    // The lists have no factor in common, so no name comes up twice.
+    const last = LAST_NAMES[(index + offset) % LAST_NAMES.length];
+    return {
+      name: `${first} ${last}`,
+      email: `${first}.${last}@example.com`.toLowerCase(),
+      phone: `(555) 01${1 + (index % 8)}-${String(Math.floor(random() * 10_000)).padStart(4, "0")}`,
+    };
+  });
+}
+
+/** Nine weeks behind the salon and two ahead: the same ones on every run. */
 function fillDiary({ salon, team, customers, today, now }) {
   const random = randomFrom(salon.key);
   const pick = (list) => list[Math.floor(random() * list.length)];
   const { timezone } = salon.business;
   const rows = [];
+  const known = customers.map(({ id, created_at: since }) => ({ id, since: Date.parse(since) }));
 
   for (let offset = -HISTORY_DAYS; offset <= AHEAD_DAYS; offset += 1) {
     const date = addDays(today, offset);
@@ -305,7 +337,7 @@ function fillDiary({ salon, team, customers, today, now }) {
           rows.push({
             staff_id: member.id,
             service_id: service.id,
-            customer_id: pick(customers).id,
+            customer_id: pick(known.filter(({ since }) => since < startsAt)).id,
             starts_at: new Date(startsAt).toISOString(),
             ends_at: new Date(endsAt).toISOString(),
             status: statusFor(endsAt < now.getTime(), random()),

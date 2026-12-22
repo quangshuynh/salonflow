@@ -26,6 +26,8 @@ const SHARED_CUSTOMER = {
 export const LOCAL_SALONS = [
   {
     key: "harbor",
+    /** How many customers it has besides the ones listed. */
+    regulars: 84,
     owner: { name: "Renata Cruz", email: "owner@harborandvine.example.com" },
     business: {
       name: "Harbor & Vine Salon",
@@ -66,6 +68,7 @@ export const LOCAL_SALONS = [
   },
   {
     key: "northside",
+    regulars: 130,
     owner: { name: "Curtis Bell", email: "owner@northsidebarbers.example.com" },
     business: {
       name: "Northside Barbers",
@@ -105,6 +108,7 @@ export const LOCAL_SALONS = [
   },
   {
     key: "lumen",
+    regulars: 38,
     owner: { name: "Sunita Rao", email: "owner@lumenskin.example.com" },
     business: {
       name: "Lumen Skin & Lash",
