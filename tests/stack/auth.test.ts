@@ -102,14 +102,23 @@ describe("a refusal is explained", () => {
     });
   });
 
-  it("when a new password is the old one, and when nobody is signed in", async () => {
+  it("when a new password is the old one, and when no link was opened", async () => {
     const account = newcomer();
     await operator.auth.admin.createUser({ ...account, email_confirm: true });
-    expect(await auth.setNewPassword({ password: "somebody's new one" })).toEqual({ expired: true });
-
+    const choose = (password: string) => auth.setNewPassword({ password });
+    expect(await choose("somebody's new one")).toEqual({ expired: true });
+    // Nor is being signed in enough, as anybody at the salon's computer is.
     expect(await outcome(auth.signIn(account))).toEqual({ to: "/dashboard" });
-    expect(await auth.setNewPassword({ password: account.password })).toEqual({
+    expect(await choose("somebody's new one")).toEqual({ expired: true });
+
+    const { data } = await operator.auth.admin.generateLink({
+      type: "recovery",
+      email: account.email,
+    });
+    const token = data.properties!.hashed_token;
+    expect(await auth.setNewPassword({ password: account.password, token })).toEqual({
       error: expect.stringMatching(/have now/),
+      verified: true,
     });
   });
 });
