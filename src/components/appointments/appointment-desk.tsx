@@ -34,7 +34,7 @@ export function useAppointmentDesk(): Desk {
   return desk;
 }
 
-type Viewing = { id: string; known: AppointmentWithRelations | null; pathname: string };
+type Viewing = { id: string; known: AppointmentWithRelations | null };
 
 /**
  * One booking form and one appointment panel for the whole dashboard, so
@@ -53,14 +53,22 @@ export function AppointmentDesk({
   const today = todayIn(useTimeZone(), useNow());
 
   const [viewing, setViewing] = useState<Viewing | null>(null);
+  // Following a link out of the panel leaves it behind.
+  const [viewedOn, setViewedOn] = useState(pathname);
+  if (viewedOn !== pathname) {
+    setViewedOn(pathname);
+    setViewing(null);
+  }
+  // Closed already, though the address takes a moment to say so.
   const [dismissedLink, setDismissedLink] = useState<string | null>(null);
+  if (dismissedLink && !linked) setDismissedLink(null);
   const [booking, setBooking] = useState<{ prefill: BookingPrefill; turn: number } | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
 
   const view = useCallback(
     (appointment: AppointmentWithRelations) =>
-      setViewing({ id: appointment.id, known: appointment, pathname }),
-    [pathname]
+      setViewing({ id: appointment.id, known: appointment }),
+    []
   );
   const book = useCallback((prefill: BookingPrefill = {}) => {
     setBooking((before) => ({ prefill, turn: (before?.turn ?? 0) + 1 }));
@@ -68,9 +76,7 @@ export function AppointmentDesk({
   }, []);
   const desk = useMemo(() => ({ view, book }), [view, book]);
 
-  // Following a link out of the panel leaves it behind.
-  const here = viewing?.pathname === pathname ? viewing : null;
-  const shownId = here?.id ?? (linked !== dismissedLink ? linked : null);
+  const shownId = viewing?.id ?? (linked !== dismissedLink ? linked : null);
 
   function closePanel() {
     setViewing(null);
@@ -88,7 +94,7 @@ export function AppointmentDesk({
       description: `${formatDay(date, "long")} at ${formatClock(clockToMinutes(time))}`,
       actionProps: {
         children: "View",
-        onClick: () => setViewing({ id: appointmentId, known: null, pathname }),
+        onClick: () => setViewing({ id: appointmentId, known: null }),
       },
     });
   }
@@ -107,7 +113,7 @@ export function AppointmentDesk({
       />
       <AppointmentSheet
         appointmentId={shownId}
-        known={here?.known ?? null}
+        known={viewing?.known ?? null}
         open={shownId !== null}
         onOpenChange={(open) => !open && closePanel()}
         options={options}
