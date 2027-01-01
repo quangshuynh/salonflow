@@ -154,6 +154,17 @@ describe("the salon's own actions in the demo", () => {
     expect(await getAppointment(id)).toMatchObject({ status: "confirmed", overlapAllowed: true });
   });
 
+  it("remembers as long a note as a real salon does", async () => {
+    const first = await book();
+    const result = await createAppointment({
+      ...BOOKING,
+      newCustomer: { ...BOOKING.newCustomer, email: "bea@example.com" },
+      note: "Loves a long chat. ".repeat(52).trim(),
+      accepted: ANYWAY,
+    });
+    expect((await getAppointment(result.appointmentId!))?.staffNote).toHaveLength(987);
+    expect(await getAppointment(first)).not.toBeNull();
+  });
 
   it("remembers a note", async () => {
     const id = await book();

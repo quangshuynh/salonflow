@@ -17,7 +17,8 @@ import type { Appointment, AppointmentEvent, Customer } from "@/types";
  * gives every appointment its history for free.
  *
  * The cookie is the visitor's to edit. Nothing here is a secret or a
- * permission: the worst they can do is confuse their own demo.
+ * permission: the worst they can do is confuse their own demo. The lengths
+ * only keep nonsense out; each is at least what the forms allow.
  */
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
@@ -41,11 +42,11 @@ const changeSchema = z.discriminatedUnion("type", [
       .object({
         name: z.string().max(100),
         email: z.string().max(254),
-        phone: z.string().max(30),
+        phone: z.string().max(50),
       })
       .nullable(),
     requested: z.boolean().nullable(),
-    note: z.string().max(500).nullable(),
+    note: z.string().max(1000).nullable(),
     overlap: z.boolean(),
   }),
   z.object({
@@ -94,8 +95,9 @@ export type DemoChanges = z.infer<typeof changesSchema>;
 const MAX_COOKIE_LENGTH = 3800;
 const MAX_UNPACKED_BYTES = 128 * 1024;
 
-/** Null when it no longer fits. */
+/** Null when it no longer fits, or couldn't be read back. */
 export function encodeChanges(changes: DemoChanges): string | null {
+  if (!changesSchema.safeParse(changes).success) return null;
   const encoded = deflateRawSync(JSON.stringify(changes), { level: 9 }).toString("base64url");
   return encoded.length <= MAX_COOKIE_LENGTH ? encoded : null;
 }

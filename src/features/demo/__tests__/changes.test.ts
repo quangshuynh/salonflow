@@ -256,6 +256,21 @@ describe("keeping changes in a cookie", () => {
     expect(encoded).toBeNull();
   });
 
+  it("never writes down what it couldn't read back", () => {
+    const toggled = (index: number): DemoChange => ({
+      type: "status",
+      when: NOW,
+      id: BOOKED.id,
+      by: "staff",
+      from: index % 2 ? "confirmed" : "cancelled",
+      to: index % 2 ? "cancelled" : "confirmed",
+    });
+    // These take next to no room, so it isn't size that stops them.
+    const many = changes(...Array.from({ length: 200 }, (_, index) => toggled(index)));
+    expect(decodeChanges(encodeChanges(many)!)).toEqual(many);
+    expect(encodeChanges(changes(...many.list, toggled(200)))).toBeNull();
+  });
+
   it.each([
     ["nothing", undefined],
     ["an empty value", ""],
