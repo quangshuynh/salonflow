@@ -40,7 +40,7 @@ export default async function StaffPage() {
 
   const describe = ({ id, onlineBooking }: StaffMember) => {
     const count = (performs[id] ?? []).filter((service) => offered.has(service)).length;
-    if (count === 0) return "Performs no services yet, so nobody can book them";
+    if (count === 0) return "Performs no services yet, so customers can't book them";
     return `${countOf(count, "service")}${onlineBooking ? "" : ", not bookable online"}`;
   };
 

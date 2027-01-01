@@ -19,6 +19,9 @@ export function CheckList({ legend, options, value, onChange, emptyLabel }: Chec
   const id = useId();
   const chosen = new Set(value);
   const all = options.length > 0 && options.every((option) => chosen.has(option.value));
+  // Somebody who has left, or a service off the menu, isn't offered here. That
+  // is no reason to forget it when everything that is gets ticked at once.
+  const notOffered = value.filter((item) => !options.some((option) => option.value === item));
 
   return (
     <div role="group" aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
@@ -32,7 +35,9 @@ export function CheckList({ legend, options, value, onChange, emptyLabel }: Chec
             variant="ghost"
             size="sm"
             className="-mr-2.5"
-            onClick={() => onChange(all ? [] : options.map((option) => option.value))}
+            onClick={() =>
+              onChange([...notOffered, ...(all ? [] : options.map((option) => option.value))])
+            }
           >
             {all ? "Clear all" : "Select all"}
           </Button>

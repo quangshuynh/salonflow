@@ -27,7 +27,7 @@ export default async function ServicesPage() {
       key={service.id}
       service={service}
       team={team}
-      performedBy={team.filter(({ id }) => performs[id]?.includes(service.id))}
+      performedBy={staff.filter(({ id }) => performs[id]?.includes(service.id))}
     />
   );
 
@@ -82,16 +82,18 @@ function ServiceRow({
 }: {
   service: Service;
   team: StaffMember[];
+  /** Those who have left included: they'd do it again if they came back. */
   performedBy: StaffMember[];
 }) {
   const { name, description, durationMin, price, bufferBeforeMin, bufferAfterMin } = service;
   const buffer = bufferBeforeMin + bufferAfterMin;
+  const performers = performedBy.filter(({ isActive }) => isActive);
   const who =
-    performedBy.length === 0
-      ? "Nobody performs it yet, so it can't be booked"
-      : performedBy.length === team.length && team.length > 1
+    performers.length === 0
+      ? "Nobody performs it yet, so customers can't book it"
+      : performers.length === team.length && team.length > 1
         ? "Everyone"
-        : performedBy.map((member) => member.name).join(", ");
+        : performers.map((member) => member.name).join(", ");
 
   return (
     <li className="flex items-start gap-3 py-3 pr-2 pl-4 text-sm">

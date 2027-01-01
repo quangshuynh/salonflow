@@ -105,7 +105,7 @@ export default async function StaffMemberPage({ params }: Params) {
           </dl>
         ) : (
           <p className="text-sm text-muted-foreground">
-            None yet, so nobody can book them.{" "}
+            None yet, so customers can&apos;t book them.{" "}
             {menu.length === 0 && (
               <Link href="/services" className="text-foreground underline underline-offset-4">
                 Add services to your menu
