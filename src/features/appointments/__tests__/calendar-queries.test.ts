@@ -114,6 +114,18 @@ describe("a real salon's calendar", () => {
     ]);
   });
 
+  it("still shows a visit from last night that runs on past midnight", async () => {
+    // From 11:30 PM on Monday.
+    const late = { starts_at: "2026-06-16T06:30:00Z", ends_at: "2026-06-16T07:30:00Z" };
+    const { calls } = answerWith({ appointments: rows([appointmentRow(late)]) });
+    const { days } = await getCalendar({ date: TODAY, view: "day", staffId: null });
+    expect(days[0].columns[0].placed).toMatchObject([{ startsMin: 0, endsMin: 30 }]);
+    const [, from] = calls.find(
+      ({ table, method }) => table === "appointments" && method === "gte"
+    )!.args as [string, string];
+    expect(Date.parse(from)).toBeLessThanOrEqual(Date.parse(late.starts_at));
+  });
+
   it("surfaces a failed read instead of showing an empty day", async () => {
     answerWith({ appointments: { data: null, error: { code: "XX000", message: "down" } } });
     await expect(getCalendar({ date: TODAY, view: "day", staffId: null })).rejects.toMatchObject({

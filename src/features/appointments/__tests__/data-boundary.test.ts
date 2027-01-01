@@ -114,12 +114,19 @@ describe("reads", () => {
   });
 
   it("asks for a day on the salon's calendar, wherever the server is", async () => {
-    const { calls } = connect({ appointments: NONE });
-    await getAppointmentsOn("2026-06-18");
-    const bounds = calls
-      .filter(({ method }) => method === "gte" || method === "lt")
-      .map(({ args }) => args[1]);
-    expect(bounds).toEqual(["2026-06-18T07:00:00.000Z", "2026-06-19T07:00:00.000Z"]);
+    const midnight = Date.parse("2026-06-18T07:00:00Z");
+    const at = (id: string, minutes: number) =>
+      appointmentRow({
+        id,
+        starts_at: new Date(midnight + minutes * 60_000).toISOString(),
+        ends_at: new Date(midnight + (minutes + 45) * 60_000).toISOString(),
+      });
+    const { calls } = connect({ appointments: rows([at("the night before", -15), at("first", 0)]) });
+    expect((await getAppointmentsOn("2026-06-18")).map(({ id }) => id)).toEqual(["first"]);
+    expect(calls.find(({ method }) => method === "lt")?.args).toEqual([
+      "starts_at",
+      "2026-06-19T07:00:00.000Z",
+    ]);
   });
 
   it("surfaces a failed read rather than falling back to demo data", async () => {
@@ -128,6 +135,14 @@ describe("reads", () => {
     await expect(getTodaysAppointments()).rejects.toMatchObject({ message: "boom" });
   });
 
+  it("doesn't put last night's late visit among today's", async () => {
+    const visits = [
+      { id: "last night", starts_at: "2026-06-16T06:30:00Z", ends_at: "2026-06-16T07:30:00Z" },
+      { id: "this morning", starts_at: "2026-06-16T17:00:00Z", ends_at: "2026-06-16T18:00:00Z" },
+    ];
+    connect({ appointments: rows(visits.map(appointmentRow)) });
+    expect((await getTodaysAppointments()).map(({ id }) => id)).toEqual(["this morning"]);
+  });
 
 
   it("shows the last page to somebody who asks for one past the end", async () => {

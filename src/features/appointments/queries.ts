@@ -9,6 +9,7 @@ import {
   type CalendarDay,
   type CalendarView,
 } from "@/features/appointments/calendar";
+import { LONGEST_VISIT_MS } from "@/features/appointments/constants";
 import { historyOf } from "@/features/demo/changes";
 import { getDemo, type Demo } from "@/features/demo/store";
 import { getSalonSchedule } from "@/features/scheduling/queries";
@@ -114,16 +115,27 @@ export async function getAppointment(id: string): Promise<AppointmentWithRelatio
   return data ? mapAppointmentWithRelations(data as AppointmentJoinedRow) : null;
 }
 
-/** Everything on `days` dates of the salon's own calendar, starting with `date`. */
-export async function getAppointmentsOn(
+/**
+ * Everything that takes up time on `days` dates of the salon's own calendar,
+ * starting with `date`: also what began the night before and runs on.
+ */
+async function getAppointmentsOver(
   date: LocalDate,
-  days = 1
+  days: number
 ): Promise<AppointmentWithRelations[]> {
   const { timeZone } = await getBusinessSettings();
-  return getAppointmentsBetween(
-    zonedToInstant(date, 0, timeZone),
-    zonedToInstant(addDays(date, days), 0, timeZone)
-  );
+  const start = zonedToInstant(date, 0, timeZone);
+  const end = zonedToInstant(addDays(date, days), 0, timeZone);
+  const found = await getAppointmentsBetween(start - LONGEST_VISIT_MS, end);
+  return found.filter(({ endsAt }) => Date.parse(endsAt) > start);
+}
+
+/** Everything that starts on a date of the salon's own calendar. */
+export async function getAppointmentsOn(date: LocalDate): Promise<AppointmentWithRelations[]> {
+  const { timeZone } = await getBusinessSettings();
+  const start = zonedToInstant(date, 0, timeZone);
+  const found = await getAppointmentsOver(date, 1);
+  return found.filter(({ startsAt }) => Date.parse(startsAt) >= start);
 }
 
 export type Calendar = {
@@ -157,7 +169,7 @@ export async function getCalendar({
   const { from, days } = calendarRange(date, view);
 
   const [appointments, schedule, team] = await Promise.all([
-    getAppointmentsOn(from, days),
+    getAppointmentsOver(from, days),
     getSalonSchedule(
       zonedToInstant(from, 0, timeZone),
       zonedToInstant(addDays(from, days), 0, timeZone)

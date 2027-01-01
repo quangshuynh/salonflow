@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isOpenStatus } from "@/features/appointments/constants";
+import { isOpenStatus, LONGEST_VISIT_MS } from "@/features/appointments/constants";
 import { getAppointmentsBetween } from "@/features/appointments/queries";
 import { findAvailability, staffTimeProblems } from "@/features/scheduling/availability";
 import { getSalonSchedule } from "@/features/scheduling/queries";
@@ -18,9 +18,6 @@ import type { AppointmentWithRelations, StaffMember } from "@/types";
 
 export type TimeWarning = { problems: StaffTimeProblem[]; message: string };
 
-/** No appointment lasts longer than this, its buffers included. */
-const REACH_MS = 12 * 60 * MINUTE_MS;
-
 type Taken = Interval & { appointment: AppointmentWithRelations };
 type Leave = Interval & { reason: string | null };
 type StaffWeek = Omit<StaffSchedule, "timeOff" | "busy"> & { timeOff: Leave[]; busy: Taken[] };
@@ -29,8 +26,8 @@ type StaffWeek = Omit<StaffSchedule, "timeOff" | "busy"> & { timeOff: Leave[]; b
 async function loadTeam(from: number, to: number, moving?: string) {
   const [settings, schedule, appointments] = await Promise.all([
     getBusinessSettings(),
-    getSalonSchedule(from - REACH_MS, to + REACH_MS),
-    getAppointmentsBetween(from - REACH_MS, to + REACH_MS),
+    getSalonSchedule(from - LONGEST_VISIT_MS, to + LONGEST_VISIT_MS),
+    getAppointmentsBetween(from - LONGEST_VISIT_MS, to + LONGEST_VISIT_MS),
   ]);
 
   const taken = new Map<string, Taken[]>();

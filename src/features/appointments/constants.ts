@@ -36,3 +36,6 @@ export const OUTCOMES: AppointmentStatus[] = ["completed", "no-show"];
 export function isOpenStatus(status: AppointmentStatus): boolean {
   return status === "pending" || status === "confirmed";
 }
+
+/** No visit takes longer than this, the time kept free around it included. */
+export const LONGEST_VISIT_MS = 12 * 60 * 60 * 1000;
