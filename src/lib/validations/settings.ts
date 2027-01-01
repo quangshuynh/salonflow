@@ -2,14 +2,12 @@ import { z } from "zod";
 
 import { BRAND_COLORS } from "@/features/booking/types";
 import { isValidTimeZone, UNSET_TIME_ZONE } from "@/lib/time";
+import { emailSchema, phoneSchema } from "@/lib/validations/contact";
 
 export const businessProfileSchema = z.object({
   name: z.string().trim().min(2, "Business name must be at least 2 characters").max(80, "Name is too long"),
-  email: z.email("Enter a valid email address"),
-  phone: z
-    .string()
-    .min(7, "Enter a valid phone number")
-    .regex(/^[\d\s()+-]+$/, "Phone can only contain digits and ( ) + -"),
+  email: emailSchema("Enter the salon's email address"),
+  phone: phoneSchema,
   address: z.string().trim().min(5, "Enter the business address").max(200, "Address is too long"),
   /** Shown at the top of the booking page. */
   about: z.string().trim().max(600, "Keep it to 600 characters or fewer"),

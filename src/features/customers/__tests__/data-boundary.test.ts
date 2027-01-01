@@ -108,6 +108,22 @@ describe("configured mode", () => {
     expect(supabase).not.toHaveBeenCalled();
   });
 
+  it("leaves out what a customer didn't give, instead of saving it as given", async () => {
+    const saved = { data: { id: "7d1c0f0a-0000-4000-8000-000000000001" }, error: null };
+    const { client, written } = recordingClient({
+      customers: saved,
+      profiles: { data: { business_id: "b-1" }, error: null },
+    });
+    supabase.mockResolvedValue(client);
+    const walkIn = { name: "Bo", email: "", phone: "" };
+    expect(await createCustomer(walkIn)).toEqual({});
+    expect(await updateCustomer(saved.data.id, walkIn)).toEqual({});
+    expect(written("customers", "insert")).toEqual([
+      { business_id: "b-1", name: "Bo", email: null, phone: null },
+    ]);
+    expect(written("customers", "update")).toEqual([{ name: "Bo", email: null, phone: null }]);
+  });
+
   it("rejects invalid form values before opening a connection", async () => {
     const result = await createCustomer({ ...VALID, email: "nope" });
 

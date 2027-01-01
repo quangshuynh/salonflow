@@ -73,6 +73,11 @@ describe("the salon's own actions in the demo", () => {
     expect(customers).toMatchObject([{ name: "Nia New", nextVisit: "2026-06-24T17:07:00.000Z" }]);
   });
 
+  it("books somebody who gives only a name", async () => {
+    const id = await book({ newCustomer: { name: "Bo", email: "", phone: "" } });
+    expect(await getAppointment(id)).toMatchObject({ customer: { name: "Bo", email: "" } });
+  });
+
   it("carries a visit through to the customer's record and the report", async () => {
     const before = await getReport(7);
     const id = await book({ date: "2026-06-16", time: "11:00" });

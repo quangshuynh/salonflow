@@ -176,15 +176,11 @@ function NewAppointmentForm({
               {(field) => <Input {...field} {...register("newCustomer.name")} autoFocus required />}
             </FormField>
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Email" error={errors.newCustomer?.email}>
-                {(field) => (
-                  <Input {...field} {...register("newCustomer.email")} type="email" required />
-                )}
+              <FormField label="Email" optional error={errors.newCustomer?.email}>
+                {(field) => <Input {...field} {...register("newCustomer.email")} type="email" />}
               </FormField>
-              <FormField label="Phone" error={errors.newCustomer?.phone}>
-                {(field) => (
-                  <Input {...field} {...register("newCustomer.phone")} type="tel" required />
-                )}
+              <FormField label="Phone" optional error={errors.newCustomer?.phone}>
+                {(field) => <Input {...field} {...register("newCustomer.phone")} type="tel" />}
               </FormField>
             </div>
           </fieldset>

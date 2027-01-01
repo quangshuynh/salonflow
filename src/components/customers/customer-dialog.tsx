@@ -85,15 +85,11 @@ function CustomerForm({ customer, onSaved }: { customer?: Customer; onSaved: () 
         <FormField label="Name" error={errors.name}>
           {(field) => <Input {...field} {...register("name")} autoComplete="off" required />}
         </FormField>
-        <FormField label="Email" error={errors.email}>
-          {(field) => (
-            <Input {...field} {...register("email")} type="email" autoComplete="off" required />
-          )}
+        <FormField label="Email" optional error={errors.email}>
+          {(field) => <Input {...field} {...register("email")} type="email" autoComplete="off" />}
         </FormField>
-        <FormField label="Phone" error={errors.phone}>
-          {(field) => (
-            <Input {...field} {...register("phone")} type="tel" autoComplete="off" required />
-          )}
+        <FormField label="Phone" optional error={errors.phone}>
+          {(field) => <Input {...field} {...register("phone")} type="tel" autoComplete="off" />}
         </FormField>
         <FormError error={errors.root} />
       </FieldGroup>

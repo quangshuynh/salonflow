@@ -84,6 +84,15 @@ export type CustomerStatsRow = {
   no_shows: number;
 };
 
+/** What a form says about a customer, as columns. Left empty is not known. */
+export function customerColumns({
+  name,
+  email,
+  phone,
+}: Pick<Customer, "name" | "email" | "phone">): Pick<CustomerRow, "name" | "email" | "phone"> {
+  return { name, email: email || null, phone: phone || null };
+}
+
 export function mapCustomer(
   row: CustomerRow,
   stats?: CustomerStatsRow

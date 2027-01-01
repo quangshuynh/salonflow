@@ -472,6 +472,24 @@ describe("booking somebody new", () => {
     expect(written("appointments", "insert")[0].customer_id).toBe(IDS.customer);
   });
 
+  it("takes somebody who gives only a name, and mistakes them for nobody else", async () => {
+    const { calls, written } = connect({
+      customers: { data: { id: IDS.customer }, error: null },
+      appointments: [NONE, SAVED],
+    });
+    const walkIn = { name: "Bo", email: "", phone: "" };
+    expect(await createAppointment({ ...request, newCustomer: walkIn })).toEqual({
+      appointmentId: IDS.appointment,
+    });
+    expect(written("customers", "insert")).toEqual([
+      { business_id: IDS.business, name: "Bo", email: null, phone: null },
+    ]);
+    // Everybody else without an address has the same one.
+    expect(calls.some(({ table, method }) => table === "customers" && method === "ilike")).toBe(
+      false
+    );
+  });
+
   it("doesn't add them until the time is settled", async () => {
     const { written } = connect({
       appointments: rows([appointmentRow({ customer: customerRow({ name: "Bea Brown" }) })]),

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { isLocalDate } from "@/lib/time";
-import { phoneSchema } from "@/lib/validations/phone";
+import { emailSchema, nameSchema, phoneSchema } from "@/lib/validations/contact";
 
 /**
  * What a customer types when they book. The database checks the same limits
@@ -9,17 +9,8 @@ import { phoneSchema } from "@/lib/validations/phone";
  * passes here is never refused there.
  */
 export const bookingContactSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter your name")
-    .max(100, "Name must be 100 characters or fewer"),
-  email: z
-    .string()
-    .trim()
-    .min(1, "Enter your email address")
-    .max(254, "Email address is too long")
-    .pipe(z.email("Enter an email address like name@example.com")),
+  name: nameSchema("Enter your name"),
+  email: emailSchema("Enter your email address"),
   phone: phoneSchema,
   note: z.string().trim().max(500, "Keep your note to 500 characters or fewer"),
 });

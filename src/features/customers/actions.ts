@@ -7,6 +7,7 @@ import { z } from "zod";
 import { searchCustomers } from "@/features/customers/queries";
 import { getBusinessId } from "@/lib/db/context";
 import { getSupabaseEnv } from "@/lib/db/env";
+import { customerColumns } from "@/lib/db/mappers";
 import { createClient } from "@/lib/db/server";
 import { logFailure } from "@/lib/log";
 import {
@@ -41,7 +42,7 @@ export async function createCustomer(
     const supabase = await createClient();
     const { error } = await supabase
       .from("customers")
-      .insert({ business_id: await getBusinessId(), ...parsed.data });
+      .insert({ business_id: await getBusinessId(), ...customerColumns(parsed.data) });
     if (error) throw error;
   } catch (error) {
     logFailure("customers", "insert", error);
@@ -64,7 +65,7 @@ export async function updateCustomer(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("customers")
-    .update(parsed.data)
+    .update(customerColumns(parsed.data))
     .eq("id", id)
     .select("id")
     .maybeSingle();

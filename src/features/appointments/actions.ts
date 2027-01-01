@@ -25,6 +25,7 @@ import { getBusinessSettings, getNow } from "@/features/settings/queries";
 import { getStaff, getStaffServices } from "@/features/staff/queries";
 import { getBusinessId } from "@/lib/db/context";
 import { getSupabaseEnv } from "@/lib/db/env";
+import { customerColumns } from "@/lib/db/mappers";
 import { createClient } from "@/lib/db/server";
 import { formatDay } from "@/lib/format";
 import { logFailure } from "@/lib/log";
@@ -241,19 +242,21 @@ async function addCustomer(
   contact: { name: string; email: string; phone: string }
 ): Promise<{ customer: { id: string; name: string }; existing: boolean }> {
   const supabase = await createClient();
-  const { data: known, error: lookupError } = await supabase
-    .from("customers")
-    .select("id, name")
-    .ilike("email", contact.email.replace(/[\\%_]/g, "\\$&"))
-    .order("created_at")
-    .limit(1);
-  if (lookupError) throw lookupError;
-  const [match] = (known ?? []) as { id: string; name: string }[];
-  if (match) return { customer: match, existing: true };
+  if (contact.email) {
+    const { data, error } = await supabase
+      .from("customers")
+      .select("id, name")
+      .ilike("email", contact.email.replace(/[\\%_]/g, "\\$&"))
+      .order("created_at")
+      .limit(1);
+    if (error) throw error;
+    const [known] = (data ?? []) as { id: string; name: string }[];
+    if (known) return { customer: known, existing: true };
+  }
 
   const { data, error } = await supabase
     .from("customers")
-    .insert({ business_id: businessId, ...contact })
+    .insert({ business_id: businessId, ...customerColumns(contact) })
     .select("id")
     .single();
   if (error) throw error;

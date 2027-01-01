@@ -7,7 +7,11 @@ import { bookingContactSchema } from "@/lib/validations/booking";
 import { customerSchema } from "@/lib/validations/customer";
 import { closureSchema, timeOffSchema, weekSchema } from "@/lib/validations/schedule";
 import { serviceSchema } from "@/lib/validations/service";
-import { bookingSettingsSchema, timeZoneSchema } from "@/lib/validations/settings";
+import {
+  bookingSettingsSchema,
+  businessProfileSchema,
+  timeZoneSchema,
+} from "@/lib/validations/settings";
 
 /** Which fields a value is refused for. */
 function problems(schema: ZodType, value: unknown): string[] {
@@ -99,14 +103,55 @@ describe("bookingContactSchema", () => {
 describe("customerSchema", () => {
   const VALID = { name: "Avery Lee", email: "avery@example.com", phone: "+1 (555) 010-2030" };
 
-  it("rejects malformed email addresses and phone characters", () => {
-    expect(
-      problems(customerSchema, { ...VALID, email: "not-an-email", phone: "555-FLOW" })
-    ).toEqual(["email", "phone"]);
+  it("takes somebody who walks in and gives nothing but a name", () => {
+    expect(customerSchema.parse({ name: " Bo ", email: " ", phone: "" })).toEqual({
+      name: "Bo",
+      email: "",
+      phone: "",
+    });
   });
 
-  it("accepts supported phone punctuation", () => {
-    expect(problems(customerSchema, VALID)).toEqual([]);
+  it("refuses details that can't be right, and nobody at all", () => {
+    const wrong = { name: " ", email: "not-an-email", phone: "555-FLOW" };
+    expect(problems(customerSchema, wrong)).toEqual(["email", "name", "phone"]);
+    expect(problems(customerSchema, { ...VALID, phone: "555-01" })).toEqual(["phone"]);
+    expect(problems(customerSchema, { ...VALID, name: "a".repeat(101) })).toEqual(["name"]);
+  });
+
+  it("reads what is there just as the booking page would", () => {
+    const typed = {
+      name: " Avery Lee ",
+      email: " avery@example.com ",
+      phone: "555.010\u20112030, ext. 4",
+    };
+    const booked = bookingContactSchema.parse({ ...typed, note: "" });
+    expect(booked.phone).toBe("555.010-2030 x4");
+    expect({ ...customerSchema.parse(typed), note: "" }).toEqual(booked);
+  });
+});
+
+describe("businessProfileSchema", () => {
+  const VALID = {
+    name: "Glow & Co.",
+    email: "hello@glow.example.com",
+    phone: "(555) 010-0100",
+    address: "12 Alder Street, Portland",
+    about: "",
+  };
+
+  it("reads the salon's own number and address as it does everybody's", () => {
+    const typed = { ...VALID, email: " hello@glow.example.com ", phone: "555.010\u20110100" };
+    expect(businessProfileSchema.parse(typed)).toMatchObject({
+      email: "hello@glow.example.com",
+      phone: "555.010-0100",
+    });
+  });
+
+  it("wants both, because customers are shown them", () => {
+    expect(problems(businessProfileSchema, { ...VALID, email: "", phone: "" })).toEqual([
+      "email",
+      "phone",
+    ]);
   });
 });
 
