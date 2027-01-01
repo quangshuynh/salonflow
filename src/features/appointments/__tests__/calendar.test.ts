@@ -62,6 +62,10 @@ describe("dayColumns", () => {
       appointments: [appointment({ staff: left, ...AT_TEN })],
     });
     expect(found.map(({ member }) => member.id)).toEqual(["mai", "jordan", "left"]);
+    // Whatever hours they used to have.
+    expect(found[2]).toMatchObject({ off: [{ startsMin: 0, endsMin: 1440 }], workingMin: 0 });
+    expect(describeDay(found[2], false)).toBe("No longer works here");
+    expect(describeDay(found[1], false)).toBe("5 hr free");
   });
 
   it("marks what isn't working time and says why", () => {

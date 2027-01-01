@@ -90,7 +90,10 @@ export function dayColumns({
       ({ id, isActive }) => isActive || booked.some(({ appointment }) => appointment.staffId === id)
     )
     .map((member): DayColumn => {
-      const own = schedule.team.find(({ staffId }) => staffId === member.id) ?? NO_SCHEDULE;
+      // Somebody who has left keeps their old hours, but no longer works them.
+      const own =
+        (member.isActive && schedule.team.find(({ staffId }) => staffId === member.id)) ||
+        NO_SCHEDULE;
       const theirs = appointments.filter(({ staffId }) => staffId === member.id);
       const placed = placeOnDay(
         theirs.filter(({ status }) => status !== "cancelled"),

@@ -84,6 +84,7 @@ const UPDATE_FAILED = "Couldn't update the appointment. Try again.";
 const PAST = "That date has passed. Pick today or a later date.";
 const SKIPPED =
   "The clocks go forward that day, so that time doesn't happen. Pick one an hour later.";
+const hasLeft = (name: string) => `${name} no longer works here, so they can't be booked.`;
 
 /** PostgreSQL error codes worth telling apart. */
 const FOREIGN_KEY = "23503";
@@ -172,7 +173,9 @@ export async function createAppointment(
     const service = services.find((item) => item.id === serviceId);
     const member = team.find((item) => item.id === staffId);
     if (!service) return { error: "Selected service no longer exists." };
+    if (!service.isActive) return { error: `${service.name} is no longer on the menu.` };
     if (!member) return { error: REFERENCE_UNAVAILABLE };
+    if (!member.isActive) return { error: hasLeft(member.name) };
     if ("error" in start) return start;
 
     const found = await findTimeWarning({ member, service, startsAt: start.startsAt });
@@ -307,6 +310,7 @@ export async function moveAppointment(values: MoveValues): Promise<AppointmentRe
     }
     const member = team.find((item) => item.id === staffId);
     if (!member) return { error: REFERENCE_UNAVAILABLE };
+    if (!member.isActive && staffId !== current.staffId) return { error: hasLeft(member.name) };
 
     const timing = timingOf(current);
     const found = await findTimeWarning({

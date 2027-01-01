@@ -114,7 +114,7 @@ export function DayGrid({
             key={column.member.id}
             column={column}
             date={date}
-            bookable={date >= today}
+            bookable={date >= today && column.member.isActive}
             firstMin={firstMin}
             lastMin={lastMin}
             toPx={toPx}

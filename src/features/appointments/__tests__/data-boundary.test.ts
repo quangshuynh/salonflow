@@ -276,6 +276,18 @@ describe("createAppointment", () => {
     expect(revalidate).not.toHaveBeenCalled();
   });
 
+  it("books nobody who has left, and nothing that is off the menu", async () => {
+    const gone = connect({ staff: rows([staffRow({ is_active: false })]) });
+    expect((await createAppointment(BOOKING)).error).toBe(
+      "Stylist A no longer works here, so they can't be booked."
+    );
+    expect(gone.written("appointments", "insert")).toHaveLength(0);
+
+    const retired = connect({ services: rows([serviceRow({ is_active: false })]) });
+    expect((await createAppointment(BOOKING)).error).toBe("Cut is no longer on the menu.");
+    expect(retired.written("appointments", "insert")).toHaveLength(0);
+  });
+
   it("reports a cross-tenant customer or staff reference without leaking schema details", async () => {
     // What the composite foreign key raises for a customer or staff member
     // outside the caller's business — or one that doesn't exist at all.
@@ -718,6 +730,19 @@ describe("moveAppointment", () => {
     expect((await moveAppointment(move)).warning?.problems).toEqual(["busy"]);
   });
 
+  it("gives it to nobody who has left, though one of theirs can still change time", async () => {
+    const { written } = connect({
+      staff: team({ is_active: false }),
+      appointments: [FOUND, NONE, SAVED],
+    });
+    expect((await moveAppointment({ ...move, staffId: OTHER })).error).toBe(
+      "Stylist B no longer works here, so they can't be booked."
+    );
+    expect(written("appointments", "update")).toHaveLength(0);
+
+    connect({ staff: rows([staffRow({ is_active: false })]), appointments: [FOUND, NONE, SAVED] });
+    expect(await moveAppointment(move)).toEqual({ appointmentId: IDS.appointment });
+  });
 
 
   it("is content when it is already there, as after an answer that got lost", async () => {
