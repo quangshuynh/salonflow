@@ -22,7 +22,7 @@ import {
   type AppointmentJoinedRow,
 } from "@/lib/db/mappers";
 import { pageOf, readAllRows, readPage } from "@/lib/db/rows";
-import { anyColumnContains, matchesText } from "@/lib/db/search";
+import { customerFilter, matchesCustomer } from "@/lib/db/search";
 import { createClient } from "@/lib/db/server";
 import { addDays, todayIn, toZoned, zonedToInstant, type LocalDate } from "@/lib/time";
 import type {
@@ -245,16 +245,14 @@ export async function searchAppointments(
           (!search.status || status === search.status) &&
           (!search.staffId || staffId === search.staffId)
       )
-    ).filter(({ customer }) =>
-      matchesText(search.text, [customer.name, customer.email, customer.phone])
-    );
+    ).filter(({ customer }) => matchesCustomer(search.text, customer));
     if (!upcoming) found.reverse();
     const { rows, total, page } = pageOf(found, search.page, PAGE_SIZE);
     return { appointments: rows, total, page, pageSize: PAGE_SIZE };
   }
 
   const supabase = await createClient();
-  const customer = anyColumnContains(["name", "email", "phone"], search.text);
+  const customer = customerFilter(search.text);
   const { rows, total, page } = await readPage<AppointmentJoinedRow>(
     search.page,
     PAGE_SIZE,

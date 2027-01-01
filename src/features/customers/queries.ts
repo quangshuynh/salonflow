@@ -11,7 +11,7 @@ import {
   type CustomerStatsRow,
 } from "@/lib/db/mappers";
 import { pageOf, readAllRows, readPage } from "@/lib/db/rows";
-import { anyColumnContains, matchesText } from "@/lib/db/search";
+import { customerFilter, matchesCustomer } from "@/lib/db/search";
 import { createClient } from "@/lib/db/server";
 import type { Customer } from "@/types";
 
@@ -41,14 +41,14 @@ export async function searchCustomers({
   if (!getSupabaseEnv()) {
     const { customers } = await getDemo();
     const found = customers
-      .filter(({ name, email, phone }) => matchesText(text, [name, email, phone]))
+      .filter((customer) => matchesCustomer(text, customer))
       .sort((a, b) => a.name.localeCompare(b.name));
     const { rows, total, page } = pageOf(found, asked, pageSize);
     return { customers: rows, total, page, pageSize };
   }
 
   const supabase = await createClient();
-  const filter = anyColumnContains(["name", "email", "phone"], text);
+  const filter = customerFilter(text);
   const { rows, total, page } = await readPage<CustomerRow>(asked, pageSize, (first, last) => {
     let query = supabase.from("customers").select("*", { count: "exact" });
     if (filter) query = query.or(filter);

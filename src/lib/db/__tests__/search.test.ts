@@ -1,35 +1,50 @@
 import { describe, expect, it } from "vitest";
 
-import { anyColumnContains, matchesText } from "@/lib/db/search";
+import { customerFilter, matchesCustomer } from "@/lib/db/search";
 
-describe("anyColumnContains", () => {
-  it("looks for the text anywhere in any of the columns", () => {
-    expect(anyColumnContains(["name", "email"], " chen ")).toBe(
-      'name.ilike."%chen%",email.ilike."%chen%"'
+describe("customerFilter", () => {
+  it("looks for the text anywhere in a name, email or phone number", () => {
+    expect(customerFilter(" chen ")).toBe(
+      'name.ilike."%chen%",email.ilike."%chen%",phone.ilike."%chen%"'
     );
   });
 
   it("filters nothing when there is nothing to look for", () => {
-    expect(anyColumnContains(["name"], "   ")).toBeNull();
+    expect(customerFilter("   ")).toBeNull();
   });
 
   it("treats wildcards as ordinary characters", () => {
     // LIKE's own escapes, then a second backslash for the quoted value.
-    expect(anyColumnContains(["name"], "50%_a")).toBe(String.raw`name.ilike."%50\\%\\_a%"`);
+    expect(customerFilter("50%_a")).toContain(String.raw`name.ilike."%50\\%\\_a%"`);
   });
 
   it("can't be broken out of with the filter's own punctuation", () => {
-    expect(anyColumnContains(["name"], 'x",id.not.is.null,name.eq."')).toBe(
+    expect(customerFilter('x",id.not.is.null,name.eq."')).toContain(
       String.raw`name.ilike."%x\",id.not.is.null,name.eq.\"%"`
     );
-    expect(anyColumnContains(["name"], "\\")).toBe(String.raw`name.ilike."%\\\\%"`);
+    expect(customerFilter("\\")).toContain(String.raw`name.ilike."%\\\\%"`);
+  });
+
+  it("goes by the digits of a phone number, however either was written", () => {
+    expect(customerFilter("555.010")).toContain(
+      ',phone.match."5[^0-9]*5[^0-9]*5[^0-9]*0[^0-9]*1[^0-9]*0"'
+    );
+    // Not a phone number, or too little of one to mean anything.
+    for (const text of ["studio 54", "55", "(-)"]) {
+      expect(customerFilter(text)).not.toContain("match");
+    }
   });
 });
 
-describe("matchesText", () => {
+describe("matchesCustomer", () => {
+  const emily = { name: "Emily Chen", email: "emily@example.com", phone: "(555) 010-4411" };
+
   it("gives the demo the same behaviour without a database", () => {
-    expect(matchesText("CHEN", ["Emily Chen", "emily@example.com"])).toBe(true);
-    expect(matchesText("", ["Emily Chen"])).toBe(true);
-    expect(matchesText("%", ["Emily Chen"])).toBe(false);
+    for (const text of ["CHEN", "", " emily@", "(555) 0", "5550104411", "555-010.44", "010 44"]) {
+      expect(matchesCustomer(text, emily), text).toBe(true);
+    }
+    for (const text of ["%", "chen 5", "5550104412", "4411 555"]) {
+      expect(matchesCustomer(text, emily), text).toBe(false);
+    }
   });
 });
