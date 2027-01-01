@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // What a failed browser test leaves behind.
+    "test-results/**",
+    "playwright-report/**",
+    // Generated promo video work, gitignored but present on some machines.
+    "brag-output/**",
   ]),
 ]);
 

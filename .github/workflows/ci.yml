@@ -2,21 +2,31 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the run before it pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       NEXT_PUBLIC_DEMO_MODE: "true"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -31,19 +41,95 @@ jobs:
       - name: Build
         run: npm run build
 
+      # After the build, which writes types for the routes.
+      - name: Types, tests and scripts included
+        run: npx tsc --noEmit
+
   database:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
+          cache: npm
 
       # Applies the real migrations to a throwaway PostgreSQL container and
-      # runs the RLS suites against it. No npm install: the runner has no
-      # dependencies, and mocking this boundary would defeat its purpose.
-      - name: Tenant isolation (SQL)
+      # runs the RLS suites against it. Before npm install on purpose: the
+      # runner has no dependencies, and mocking this boundary would defeat
+      # its purpose.
+      - name: Tenant isolation and booking rules (SQL)
         run: npm run test:db
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: The app's openings against the database's, and bookings at the same moment
+        run: npm run test:integration
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Builds the demo and serves it, then uses the runner's own Chrome.
+      - name: The demo in a browser
+        run: npm run test:e2e
+
+      - name: Keep what a failure looked like
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-report
+          path: playwright-report/
+          retention-days: 7
+
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Real sign-in, API and database on the runner itself, with made-up
+      # salons. No hosted project and no secrets are involved.
+      - name: Start the local stack
+        run: npm run stack
+
+      - name: Three salons that can't reach each other
+        run: npm run test:stack
+
+      - name: Whole workflows in a browser
+        run: npm run test:e2e:stack
+
+      - name: Keep what a failure looked like
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stack-report
+          path: playwright-report/
+          retention-days: 7

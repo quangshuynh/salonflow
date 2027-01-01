@@ -1,127 +1,103 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarCheck, CalendarDays, DollarSign } from "lucide-react";
 
+import { NewAppointmentButton } from "@/components/appointments/appointment-desk";
+import { AppointmentList } from "@/components/appointments/appointment-list";
 import { CustomerActions } from "@/components/customers/customer-actions";
-import { StatusBadge } from "@/components/dashboard/status-badge";
-import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  getCustomerAppointments,
-  getCustomerById,
-} from "@/features/customers/queries";
-import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
+import { BackLink } from "@/components/shared/back-link";
+import { Figures } from "@/components/shared/figures";
+import { splitVisits } from "@/features/appointments/helpers";
+import { getCustomerAppointments } from "@/features/appointments/queries";
+import { getCustomerById } from "@/features/customers/queries";
+import { getBusinessSettings, getNow } from "@/features/settings/queries";
+import { formatDate, formatMoney, telHref } from "@/lib/format";
+import { todayIn, zonedToInstant } from "@/lib/time";
 
-export default async function CustomerDetailPage(
-  props: PageProps<"/customers/[id]">
-) {
-  const { id } = await props.params;
-  const customer = await getCustomerById(id);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const customer = await getCustomerById((await params).id);
+  return { title: customer?.name ?? "Customer not found" };
+}
+
+export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+  const customer = await getCustomerById((await params).id);
   if (!customer) notFound();
 
-  const appointments = await getCustomerAppointments(customer.id);
+  const [appointments, { timeZone }, now] = await Promise.all([
+    getCustomerAppointments(customer.id),
+    getBusinessSettings(),
+    getNow(),
+  ]);
+  const { id, name, email, phone } = customer;
+  const startOfToday = zonedToInstant(todayIn(timeZone, now), 0, timeZone);
+  const { upcoming, past } = splitVisits(appointments, startOfToday);
+  const toCome = upcoming.filter(({ startsAt }) => Date.parse(startsAt) > now).length;
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2 mb-2 text-muted-foreground"
-          nativeButton={false}
-          render={<Link href="/customers" />}
-        >
-          <ArrowLeft data-icon="inline-start" />
-          Customers
-        </Button>
-        <PageHeader title={customer.name} description={customer.email}>
-          <CustomerActions customer={customer} />
-        </PageHeader>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          title="Total visits"
-          value={String(customer.totalVisits)}
-          icon={CalendarCheck}
-        />
-        <StatCard
-          title="Total spent"
-          value={formatCurrency(customer.totalSpent)}
-          icon={DollarSign}
-        />
-        <StatCard
-          title="Last visit"
-          value={customer.lastVisit ? formatDate(customer.lastVisit) : "Never"}
-          icon={CalendarDays}
-        />
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Appointment history</CardTitle>
-          <CardDescription>
-            Past and upcoming appointments for {customer.name}.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {appointments.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No appointments yet.
+      <div className="flex flex-col gap-3">
+        <BackLink href="/customers">All customers</BackLink>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{name}</h1>
+            <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+              {phone && (
+                <a href={telHref(phone)} className="underline underline-offset-4">
+                  {phone}
+                </a>
+              )}
+              {email && (
+                <a href={`mailto:${email}`} className="truncate underline underline-offset-4">
+                  {email}
+                </a>
+              )}
             </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Service</TableHead>
-                  <TableHead className="hidden md:table-cell">Staff</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="text-right">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {appointments.map((appointment) => (
-                  <TableRow key={appointment.id}>
-                    <TableCell className="font-medium tabular-nums">
-                      {formatDate(appointment.startsAt)}{" "}
-                      <span className="text-muted-foreground">
-                        {formatTime(appointment.startsAt)}
-                      </span>
-                    </TableCell>
-                    <TableCell>{appointment.service.name}</TableCell>
-                    <TableCell className="hidden text-muted-foreground md:table-cell">
-                      {appointment.staff.name}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(appointment.service.price)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <StatusBadge status={appointment.status} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <CustomerActions customer={customer} toCome={toCome} />
+            <NewAppointmentButton prefill={{ customer: { id, name, email, phone } }}>
+              Book {name.split(" ")[0]}
+            </NewAppointmentButton>
+          </div>
+        </div>
+      </div>
+
+      <Figures
+        items={[
+          { label: "Visits", value: customer.totalVisits },
+          { label: "Spent", value: formatMoney(customer.totalSpent) },
+          {
+            label: "Last visit",
+            value: customer.lastVisit ? formatDate(customer.lastVisit, timeZone) : "None yet",
+          },
+          { label: "No-shows", value: customer.noShows },
+        ]}
+      />
+
+      <section aria-labelledby="coming-up" className="flex flex-col gap-2">
+        <h2 id="coming-up" className="font-medium">
+          Coming up
+        </h2>
+        {upcoming.length > 0 ? (
+          <AppointmentList appointments={upcoming} by="service" />
+        ) : (
+          <p className="text-sm text-muted-foreground">Nothing booked.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="history" className="flex flex-col gap-2">
+        <h2 id="history" className="font-medium">
+          History
+        </h2>
+        {past.length > 0 ? (
+          <AppointmentList appointments={past} by="service" />
+        ) : (
+          <p className="text-sm text-muted-foreground">No past appointments.</p>
+        )}
+      </section>
     </div>
   );
 }

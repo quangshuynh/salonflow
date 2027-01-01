@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Choose a new password</title>
+  </head>
+  <body style="margin: 0; background: #ffffff; color: #18181b; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px">
+    <div style="max-width: 480px; margin: 0 auto; padding: 32px 16px">
+      <p style="margin: 0 0 16px">Hello,</p>
+      <p style="margin: 0 0 24px">Somebody asked to reset the password of your SalonFlow account. If that was you, choose a new one here.</p>
+      <p style="margin: 0 0 24px">
+        <a href="{{ .SiteURL }}/new-password?token={{ .TokenHash }}" style="display: inline-block; padding: 11px 18px; border-radius: 8px; background: #007a55; color: #ffffff; font-weight: 600; text-decoration: none">Choose a new password</a>
+      </p>
+      <p style="margin: 0; color: #52525b; font-size: 14px; line-height: 21px">The link works once, and not for long. If it wasn't you, there is nothing to do: your password stays as it is.</p>
+    </div>
+  </body>
+</html>

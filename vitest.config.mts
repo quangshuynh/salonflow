@@ -15,5 +15,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // tests/integration needs a database and e2e needs a browser; each has
+    // its own command.
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 });

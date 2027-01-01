@@ -1,7 +1,7 @@
 import {
   BarChart3,
-  CalendarClock,
   CalendarDays,
+  Globe,
   Scissors,
   UserCog,
   Users,
@@ -10,16 +10,16 @@ import type { LucideIcon } from "lucide-react";
 
 const FEATURES: { icon: LucideIcon; title: string; description: string }[] = [
   {
+    icon: Globe,
+    title: "Online booking",
+    description:
+      "Your own page where customers pick a service, a person and a time that's really free. They can move or cancel it themselves.",
+  },
+  {
     icon: CalendarDays,
     title: "Daily timeline",
     description:
-      "See every chair and every hour at a glance, with a live view of the day per staff member.",
-  },
-  {
-    icon: CalendarClock,
-    title: "Fast scheduling",
-    description:
-      "Book a customer, service, and staff member in seconds — durations and end times are handled for you.",
+      "Every chair and every hour at a glance. Pick a gap to book it, and hear about a clash before it happens.",
   },
   {
     icon: Users,
@@ -29,9 +29,9 @@ const FEATURES: { icon: LucideIcon; title: string; description: string }[] = [
   },
   {
     icon: UserCog,
-    title: "Staff workload",
+    title: "Staff schedules",
     description:
-      "Know who's booked, who's free, and what each team member brought in today.",
+      "Hours, breaks and time off for each person, and what they brought in today.",
   },
   {
     icon: Scissors,
@@ -68,7 +68,7 @@ export function FeaturesSection() {
             key={title}
             className="rounded-xl border p-5 transition-colors hover:border-foreground/20"
           >
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary-text">
               <Icon className="size-4.5" />
             </div>
             <h3 className="mt-4 font-medium">{title}</h3>

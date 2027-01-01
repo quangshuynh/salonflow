@@ -1,70 +1,91 @@
 import "server-only";
 
-import { getTodaysAppointments } from "@/features/appointments/queries";
-import { getCustomers } from "@/features/customers/queries";
-import type { Service } from "@/types";
+import {
+  buildReport,
+  reportPeriod,
+  summariseDay,
+  type DaySummary,
+  type Report,
+  type ReportDays,
+} from "@/features/analytics/reports";
+import type { CalendarDay } from "@/features/appointments/calendar";
+import {
+  getAppointmentsBetween,
+  getCalendar,
+  getOpenRequests,
+  getTodaysAppointments,
+  hasAppointmentsBefore,
+} from "@/features/appointments/queries";
+import { countCustomersSince } from "@/features/customers/queries";
+import { getSalonSchedule } from "@/features/scheduling/queries";
+import { getBusinessSettings, getNow } from "@/features/settings/queries";
+import { getStaff } from "@/features/staff/queries";
+import { addDays, todayIn, zonedToInstant, type LocalDate } from "@/lib/time";
+import type { AppointmentRequest, AppointmentWithRelations } from "@/types";
 
-export type DashboardStats = {
-  revenueToday: number;
-  appointmentsToday: number;
-  upcomingToday: number;
-  newCustomersThisWeek: number;
+export type Today = {
+  date: LocalDate;
+  closed: CalendarDay["closed"];
+  summary: DaySummary;
+  /** Everything booked for today, whatever became of it, in order. */
+  appointments: AppointmentWithRelations[];
+  team: CalendarDay["columns"];
+  /** Requests nobody has answered yet, for any day. */
+  requests: AppointmentRequest[];
+  /** People who became customers in the last week. */
+  newCustomers: number;
 };
 
-export async function getDashboardStats(): Promise<DashboardStats> {
-  const [todays, customers] = await Promise.all([
+/** What somebody opening the salon needs to know. */
+export async function getToday(): Promise<Today> {
+  const [{ timeZone }, now] = await Promise.all([getBusinessSettings(), getNow()]);
+  const date = todayIn(timeZone, now);
+  const [{ days }, appointments, requests, newCustomers] = await Promise.all([
+    getCalendar({ date, view: "day", staffId: null }),
     getTodaysAppointments(),
-    getCustomers(),
+    getOpenRequests(),
+    countCustomersSince(zonedToInstant(addDays(date, -6), 0, timeZone)),
   ]);
-  const active = todays.filter(
-    (a) => a.status !== "cancelled" && a.status !== "no-show"
-  );
-
-  const revenueToday = todays
-    .filter((a) => a.status === "completed")
-    .reduce((sum, a) => sum + a.service.price, 0);
-
-  const now = new Date();
-  const upcomingToday = active.filter(
-    (a) => new Date(a.startsAt) > now && a.status !== "completed"
-  ).length;
-
-  const weekAgo = new Date();
-  weekAgo.setDate(weekAgo.getDate() - 7);
-  const newCustomersThisWeek = customers.filter(
-    (c) => new Date(c.createdAt) >= weekAgo
-  ).length;
-
   return {
-    revenueToday,
-    appointmentsToday: active.length,
-    upcomingToday,
-    newCustomersThisWeek,
+    date,
+    closed: days[0].closed,
+    summary: summariseDay(appointments, now),
+    appointments,
+    team: days[0].columns,
+    requests,
+    newCustomers,
   };
 }
 
-export type ServicePerformance = {
-  service: Service;
-  bookings: number;
-  revenue: number;
-};
+/** The last `days` days, today included, beside the same stretch before them. */
+export async function getReport(
+  days: ReportDays
+): Promise<Report & { previousFrom: LocalDate; previousTo: LocalDate }> {
+  const [{ timeZone }, now] = await Promise.all([getBusinessSettings(), getNow()]);
+  const { from, start, end, previousFrom, previousTo, previousStart, previousEnd } =
+    reportPeriod(now, days, timeZone);
 
-export async function getTopServicesToday(): Promise<ServicePerformance[]> {
-  const byService = new Map<string, ServicePerformance>();
+  const [comparable, appointments, team, schedule] = await Promise.all([
+    hasAppointmentsBefore(previousStart),
+    getAppointmentsBetween(previousStart, end),
+    getStaff(),
+    getSalonSchedule(start, end),
+  ]);
+  const startingIn = (since: number, until: number) =>
+    appointments.filter(({ startsAt }) => {
+      const at = Date.parse(startsAt);
+      return since <= at && at < until;
+    });
 
-  for (const appointment of await getTodaysAppointments()) {
-    if (appointment.status === "cancelled" || appointment.status === "no-show") {
-      continue;
-    }
-    const entry = byService.get(appointment.service.id) ?? {
-      service: appointment.service,
-      bookings: 0,
-      revenue: 0,
-    };
-    entry.bookings += 1;
-    entry.revenue += appointment.service.price;
-    byService.set(appointment.service.id, entry);
-  }
-
-  return [...byService.values()].sort((a, b) => b.revenue - a.revenue);
+  const report = buildReport({
+    current: startingIn(start, end),
+    // Next to a stretch the salon wasn't there for all of, anything is growth.
+    previous: comparable ? startingIn(previousStart, previousEnd) : [],
+    from,
+    days,
+    timeZone,
+    team,
+    schedule,
+  });
+  return { ...report, previousFrom, previousTo };
 }

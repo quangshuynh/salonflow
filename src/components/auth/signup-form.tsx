@@ -6,27 +6,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { MailCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
 
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { AuthCard } from "@/components/auth/auth-card";
+import { FormError } from "@/components/shared/form-error";
+import { FormField } from "@/components/shared/form-field";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { signUp } from "@/features/auth/actions";
+import { useDeviceTimeZone } from "@/hooks/use-device-time-zone";
+import { attempt } from "@/lib/attempt";
 import { signupSchema, type SignupValues } from "@/lib/validations/auth";
 
 export function SignupForm() {
   const [pending, startTransition] = useTransition();
-  const [confirmEmail, setConfirmEmail] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const timeZone = useDeviceTimeZone() ?? undefined;
   const {
     register,
     handleSubmit,
@@ -39,116 +33,74 @@ export function SignupForm() {
 
   function onSubmit(values: SignupValues) {
     startTransition(async () => {
-      const result = await signUp(values);
-      if (result?.error) {
-        setError("root", { message: result.error });
-      } else if (result?.confirmEmail) {
-        setConfirmEmail(true);
-      }
+      const result = await attempt(signUp({ ...values, timeZone }));
+      if (result?.error) setError("root", { message: result.error });
+      else if (result?.confirmEmail) setSentTo(values.email);
     });
   }
 
-  if (confirmEmail) {
+  if (sentTo) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h1 className="flex items-center gap-2">
-              <MailCheck className="size-5 text-primary" aria-hidden />
-              Check your email
-            </h1>
-          </CardTitle>
-          <CardDescription>
-            We sent you a confirmation link. After confirming, sign in and
-            we&apos;ll finish setting up your business.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="mt-4">
-          <Button
-            variant="outline"
-            className="w-full"
-            nativeButton={false}
-            render={<Link href="/login" />}
-          >
-            Go to sign in
-          </Button>
-        </CardContent>
-      </Card>
+      <AuthCard
+        answer
+        icon={MailCheck}
+        title="Check your email"
+        description={`We've written to ${sentTo}. Open the link in that email to finish setting up your salon.`}
+      >
+        <p className="text-sm text-pretty text-muted-foreground">
+          Nothing there after a few minutes? Look in your spam folder. If you already have an
+          account with this address, we haven&apos;t written: sign in instead.
+        </p>
+        <ButtonLink href="/login" variant="outline" className="mt-6 w-full">
+          Go to sign in
+        </ButtonLink>
+      </AuthCard>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h1>Create your account</h1>
-        </CardTitle>
-        <CardDescription>
-          Set up your salon and start managing your schedule.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="mt-6">
-        <form onSubmit={handleSubmit(onSubmit)} noValidate aria-busy={pending}>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="signup-name">Your name</FieldLabel>
+    <AuthCard
+      title="Create your account"
+      description="Set up your salon and start managing your schedule."
+    >
+      {/* Sent before the page is ready, it must not put a password in the address. */}
+      <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate aria-busy={pending}>
+        <FieldGroup>
+          <FormField label="Your name" error={errors.fullName}>
+            {(field) => <Input {...field} autoComplete="name" {...register("fullName")} />}
+          </FormField>
+          <FormField label="Salon name" error={errors.businessName}>
+            {(field) => (
+              <Input {...field} autoComplete="organization" {...register("businessName")} />
+            )}
+          </FormField>
+          <FormField label="Email" error={errors.email}>
+            {(field) => (
+              <Input {...field} type="email" autoComplete="email" {...register("email")} />
+            )}
+          </FormField>
+          <FormField label="Password" hint="At least 8 characters." error={errors.password}>
+            {(field) => (
               <Input
-                id="signup-name"
-                autoComplete="name"
-                aria-invalid={!!errors.fullName}
-                {...register("fullName")}
-              />
-              <FieldError errors={[errors.fullName]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="signup-business">Business name</FieldLabel>
-              <Input
-                id="signup-business"
-                placeholder="Glow & Co. Beauty Studio"
-                aria-invalid={!!errors.businessName}
-                {...register("businessName")}
-              />
-              <FieldError errors={[errors.businessName]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="signup-email">Email</FieldLabel>
-              <Input
-                id="signup-email"
-                type="email"
-                autoComplete="email"
-                aria-invalid={!!errors.email}
-                {...register("email")}
-              />
-              <FieldError errors={[errors.email]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="signup-password">Password</FieldLabel>
-              <Input
-                id="signup-password"
+                {...field}
                 type="password"
                 autoComplete="new-password"
-                aria-invalid={!!errors.password}
                 {...register("password")}
               />
-              <FieldError errors={[errors.password]} />
-            </Field>
-            {errors.root && (
-              <p role="alert" className="text-sm text-destructive">
-                {errors.root.message}
-              </p>
             )}
-            <Button type="submit" className="w-full" disabled={pending}>
-              {pending ? "Creating account..." : "Create account"}
-            </Button>
-          </FieldGroup>
-        </form>
-        <p className="mt-4 text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link href="/login" className="text-foreground underline underline-offset-4">
-            Sign in
-          </Link>
-        </p>
-      </CardContent>
-    </Card>
+          </FormField>
+          <FormError error={errors.root} />
+          <Button type="submit" className="w-full" disabled={pending}>
+            {pending ? "Creating account…" : "Create account"}
+          </Button>
+        </FieldGroup>
+      </form>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        Already have an account?{" "}
+        <Link href="/login" className="text-foreground underline underline-offset-4">
+          Sign in
+        </Link>
+      </p>
+    </AuthCard>
   );
 }

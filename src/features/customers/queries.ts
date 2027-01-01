@@ -1,72 +1,137 @@
 import "server-only";
 
-import { filterMockAppointments } from "@/features/appointments/queries";
+import { cache } from "react";
+import { z } from "zod";
+
+import { getDemo } from "@/features/demo/store";
 import { getSupabaseEnv } from "@/lib/db/env";
 import {
-  mapAppointmentWithRelations,
   mapCustomer,
-  type AppointmentJoinedRow,
   type CustomerRow,
   type CustomerStatsRow,
 } from "@/lib/db/mappers";
-import { MOCK_CUSTOMERS } from "@/lib/mock-data";
+import { pageOf, readAllRows, readPage } from "@/lib/db/rows";
+import { customerFilter, matchesCustomer } from "@/lib/db/search";
 import { createClient } from "@/lib/db/server";
-import type { AppointmentWithRelations, Customer } from "@/types";
+import type { Customer } from "@/types";
 
-export async function getCustomers(): Promise<Customer[]> {
+export type CustomerPage = {
+  customers: Customer[];
+  /** How many match in all. */
+  total: number;
+  /** The page this is: the last one, if that comes before the one asked for. */
+  page: number;
+  pageSize: number;
+};
+
+const PAGE_SIZE = 25;
+
+/** One page of customers by name, with what they have spent and when they came. */
+export async function searchCustomers({
+  text = "",
+  page: asked = 1,
+  pageSize = PAGE_SIZE,
+}: {
+  /** Part of a name, email, or phone number. */
+  text?: string;
+  /** From 1. */
+  page?: number;
+  pageSize?: number;
+} = {}): Promise<CustomerPage> {
   if (!getSupabaseEnv()) {
-    return [...MOCK_CUSTOMERS].sort((a, b) => a.name.localeCompare(b.name));
+    const { customers } = await getDemo();
+    const found = customers
+      .filter((customer) => matchesCustomer(text, customer))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const { rows, total, page } = pageOf(found, asked, pageSize);
+    return { customers: rows, total, page, pageSize };
   }
 
   const supabase = await createClient();
-  const [{ data: rows, error }, { data: stats, error: statsError }] =
-    await Promise.all([
-      supabase.from("customers").select("*").order("name"),
-      supabase.from("customer_stats").select("*"),
-    ]);
-  if (error) throw error;
-  if (statsError) throw statsError;
-
-  const statsById = new Map(
-    (stats as CustomerStatsRow[]).map((s) => [s.customer_id, s])
-  );
-  return (rows as CustomerRow[]).map((row) =>
-    mapCustomer(row, statsById.get(row.id))
-  );
+  const filter = customerFilter(text);
+  const { rows, total, page } = await readPage<CustomerRow>(asked, pageSize, (first, last) => {
+    let query = supabase.from("customers").select("*", { count: "exact" });
+    if (filter) query = query.or(filter);
+    return query.order("name").order("id").range(first, last);
+  });
+  const stats = await getStats(rows.map(({ id }) => id));
+  return {
+    customers: rows.map((row) => mapCustomer(row, stats.get(row.id))),
+    total,
+    page,
+    pageSize,
+  };
 }
 
-export async function getCustomerById(
-  id: string
-): Promise<Customer | undefined> {
+/** Everybody, by name. Only for taking the records elsewhere: it can be a lot. */
+export async function getAllCustomers(): Promise<Customer[]> {
   if (!getSupabaseEnv()) {
-    return MOCK_CUSTOMERS.find((customer) => customer.id === id);
+    return (await getDemo()).customers.toSorted((a, b) => a.name.localeCompare(b.name));
   }
 
   const supabase = await createClient();
-  const [{ data: row, error }, { data: stats }] = await Promise.all([
+  const [rows, stats] = await Promise.all([
+    readAllRows<CustomerRow>((first, last) =>
+      supabase
+        .from("customers")
+        .select("*", { count: "exact" })
+        .order("name")
+        .order("id")
+        .range(first, last)
+    ),
+    readAllRows<CustomerStatsRow>((first, last) =>
+      supabase
+        .from("customer_stats")
+        .select("*", { count: "exact" })
+        .order("customer_id")
+        .range(first, last)
+    ),
+  ]);
+  const statsOf = new Map(stats.map((row) => [row.customer_id, row]));
+  return rows.map((row) => mapCustomer(row, statsOf.get(row.id)));
+}
+
+async function getStats(ids: string[]): Promise<Map<string, CustomerStatsRow>> {
+  if (ids.length === 0) return new Map();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("customer_stats")
+    .select("*")
+    .in("customer_id", ids);
+  if (error) throw error;
+  return new Map((data as CustomerStatsRow[]).map((row) => [row.customer_id, row]));
+}
+
+export const getCustomerById = cache(async (id: string): Promise<Customer | undefined> => {
+  if (!getSupabaseEnv()) {
+    return (await getDemo()).customers.find((customer) => customer.id === id);
+  }
+
+  // An address can hold anything, and the database would call it an error.
+  if (!z.uuid().safeParse(id).success) return undefined;
+  const supabase = await createClient();
+  const [{ data: row, error }, { data: stats, error: statsError }] = await Promise.all([
     supabase.from("customers").select("*").eq("id", id).maybeSingle(),
     supabase.from("customer_stats").select("*").eq("customer_id", id).maybeSingle(),
   ]);
   if (error) throw error;
+  if (statsError) throw statsError;
   if (!row) return undefined;
   return mapCustomer(row as CustomerRow, (stats as CustomerStatsRow) ?? undefined);
-}
+});
 
-export async function getCustomerAppointments(
-  customerId: string
-): Promise<AppointmentWithRelations[]> {
+/** How many people became customers at or after an instant. */
+export async function countCustomersSince(since: number): Promise<number> {
+  const start = new Date(since).toISOString();
   if (!getSupabaseEnv()) {
-    return filterMockAppointments((a) => a.customerId === customerId).sort(
-      (a, b) => b.startsAt.localeCompare(a.startsAt)
-    );
+    return (await getDemo()).customers.filter(({ createdAt }) => createdAt >= start).length;
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("appointments")
-    .select("*, customer:customers(*), staff:staff(*), service:services(*)")
-    .eq("customer_id", customerId)
-    .order("starts_at", { ascending: false });
+  const { count, error } = await supabase
+    .from("customers")
+    .select("id", { count: "exact", head: true })
+    .gte("created_at", start);
   if (error) throw error;
-  return (data as AppointmentJoinedRow[]).map(mapAppointmentWithRelations);
+  return count ?? 0;
 }

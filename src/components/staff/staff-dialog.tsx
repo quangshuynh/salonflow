@@ -5,167 +5,179 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { UserPlus } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 
+import { CheckList } from "@/components/shared/check-list";
+import { FormActions, FormDialog } from "@/components/shared/form-dialog";
+import { FormError } from "@/components/shared/form-error";
+import { FormField } from "@/components/shared/form-field";
+import { SelectField } from "@/components/shared/select-field";
+import { SwitchRow } from "@/components/shared/switch-row";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { createStaff, updateStaff } from "@/features/staff/actions";
 import { STAFF_ROLE_LABELS } from "@/features/staff/constants";
+import { attempt } from "@/lib/attempt";
+import { formatDuration } from "@/lib/format";
 import { staffSchema, type StaffFormValues } from "@/lib/validations/staff";
-import type { StaffMember } from "@/types";
+import type { Service, StaffMember } from "@/types";
+
+const ROLES = Object.entries(STAFF_ROLE_LABELS).map(([value, label]) => ({ value, label }));
+
+export function NewStaffButton({
+  services,
+  className,
+}: {
+  services: Service[];
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button className={className} onClick={() => setOpen(true)}>
+        <UserPlus data-icon="inline-start" />
+        New team member
+      </Button>
+      <StaffDialog services={services} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
 
 type StaffDialogProps = {
-  /** When set, the dialog edits this staff member instead of creating one. */
-  staff?: StaffMember;
-  /** Controlled open state — used when opening from an external menu. */
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  /** Edits this person; without one, adds somebody new. */
+  member?: StaffMember;
+  /** The services they perform now. */
+  performs?: string[];
+  /** The menu to choose from. */
+  services: Service[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
 export function StaffDialog({
-  staff,
-  open: controlledOpen,
+  member,
+  performs,
+  services,
+  open,
   onOpenChange,
 }: StaffDialogProps) {
-  const [internalOpen, setInternalOpen] = useState(false);
-  const open = controlledOpen ?? internalOpen;
-  const setOpen = onOpenChange ?? setInternalOpen;
-  const [pending, startTransition] = useTransition();
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={member ? `Edit ${member.name}` : "New team member"}
+      description={
+        member ? undefined : "They work your opening hours until you give them hours of their own."
+      }
+      className="sm:max-w-lg"
+    >
+      <StaffForm
+        member={member}
+        performs={performs}
+        services={services}
+        onSaved={() => onOpenChange(false)}
+      />
+    </FormDialog>
+  );
+}
 
+function StaffForm({
+  member,
+  performs,
+  services,
+  onSaved,
+}: Pick<StaffDialogProps, "member" | "performs" | "services"> & { onSaved: () => void }) {
+  const [pending, startTransition] = useTransition();
   const {
     register,
     control,
     handleSubmit,
-    reset,
     setError,
     formState: { errors },
   } = useForm<StaffFormValues>({
     resolver: zodResolver(staffSchema),
-    defaultValues: staff
-      ? { name: staff.name, role: staff.role }
-      : { name: "" },
+    defaultValues: {
+      name: member?.name ?? "",
+      role: member?.role,
+      onlineBooking: member?.onlineBooking ?? true,
+      // Somebody new usually does most of the menu, so start from all of it.
+      serviceIds: performs ?? services.map(({ id }) => id),
+    },
   });
 
-  function onSubmit(values: StaffFormValues) {
+  function save(values: StaffFormValues) {
     startTransition(async () => {
-      const result = staff
-        ? await updateStaff(staff.id, values)
-        : await createStaff(values);
-      if (result.error) {
-        setError("root", { message: result.error });
-        return;
-      }
-      reset(staff ? values : undefined);
-      setOpen(false);
+      const result = await attempt(member ? updateStaff(member.id, values) : createStaff(values));
+      if (result.error) setError("root", { message: result.error });
+      else onSaved();
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      {controlledOpen === undefined && (
-        <DialogTrigger render={<Button />}>
-          <UserPlus data-icon="inline-start" />
-          Add staff member
-        </DialogTrigger>
-      )}
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {staff ? "Edit staff member" : "Add staff member"}
-          </DialogTitle>
-          <DialogDescription>
-            {staff
-              ? "Update this team member's details."
-              : "Add a team member so you can assign them appointments."}
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} noValidate aria-busy={pending}>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="staff-name">Name</FieldLabel>
-              <Input
-                id="staff-name"
-                placeholder="Mai Tran"
-                required
-                autoComplete="name"
-                aria-invalid={!!errors.name}
-                {...register("name")}
-              />
-              <FieldError errors={[errors.name]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="staff-role">Role</FieldLabel>
-              <Controller
-                control={control}
-                name="role"
-                render={({ field }) => (
-                  <Select
-                    items={STAFF_ROLE_LABELS}
-                    value={field.value ?? null}
-                    onValueChange={field.onChange}
-                  >
-                    <SelectTrigger
-                      id="staff-role"
-                      className="w-full"
-                      aria-invalid={!!errors.role}
-                    >
-                      <SelectValue placeholder="Select a role" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(STAFF_ROLE_LABELS).map(
-                        ([value, label]) => (
-                          <SelectItem key={value} value={value}>
-                            {label}
-                          </SelectItem>
-                        )
-                      )}
-                    </SelectContent>
-                  </Select>
+    <form
+      onSubmit={handleSubmit(save)}
+      noValidate
+      aria-busy={pending}
+      className="flex flex-col gap-6"
+    >
+      <FieldGroup>
+        <div className="grid items-start gap-5 sm:grid-cols-2">
+          <FormField label="Name" error={errors.name}>
+            {(field) => <Input {...field} {...register("name")} autoComplete="off" required />}
+          </FormField>
+          <Controller
+            control={control}
+            name="role"
+            render={({ field, fieldState }) => (
+              <FormField label="Role" error={fieldState.error}>
+                {({ "aria-invalid": invalid, ...ids }) => (
+                  <SelectField
+                    {...ids}
+                    ref={field.ref}
+                    options={ROLES}
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    invalid={invalid}
+                    placeholder="Choose a role"
+                    required
+                  />
                 )}
-              />
-              <FieldError errors={[errors.role]} />
-            </Field>
-            {errors.root && (
-              <p role="alert" className="text-sm text-destructive">
-                {errors.root.message}
-              </p>
+              </FormField>
             )}
-          </FieldGroup>
-          <DialogFooter className="mt-6">
-            <DialogClose render={<Button variant="outline" />}>
-              Cancel
-            </DialogClose>
-            <Button type="submit" disabled={pending}>
-              {pending
-                ? "Saving..."
-                : staff
-                  ? "Save changes"
-                  : "Add staff member"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          />
+        </div>
+        <Controller
+          control={control}
+          name="serviceIds"
+          render={({ field }) => (
+            <CheckList
+              legend="Services they perform"
+              options={services.map(({ id, name, durationMin }) => ({
+                value: id,
+                label: name,
+                note: formatDuration(durationMin),
+              }))}
+              value={field.value}
+              onChange={field.onChange}
+              emptyLabel="Your menu is empty. Add services, then come back to choose theirs."
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="onlineBooking"
+          render={({ field }) => (
+            <SwitchRow
+              label="Customers can book them online"
+              hint="You can always book them yourself."
+              checked={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
+        <FormError error={errors.root} />
+      </FieldGroup>
+      <FormActions pending={pending} label={member ? "Save changes" : "Add to team"} />
+    </form>
   );
 }

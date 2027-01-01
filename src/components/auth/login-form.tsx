@@ -5,25 +5,17 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
+import { AuthCard } from "@/components/auth/auth-card";
+import { FormError } from "@/components/shared/form-error";
+import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { signIn } from "@/features/auth/actions";
+import { attempt } from "@/lib/attempt";
 import { loginSchema, type LoginValues } from "@/lib/validations/auth";
 
-export function LoginForm() {
+export function LoginForm({ next, notice }: { next?: string; notice?: string }) {
   const [pending, startTransition] = useTransition();
   const {
     register,
@@ -37,63 +29,54 @@ export function LoginForm() {
 
   function onSubmit(values: LoginValues) {
     startTransition(async () => {
-      const result = await signIn(values);
-      if (result?.error) {
-        setError("root", { message: result.error });
-      }
+      const result = await attempt(signIn(values, next));
+      if (result?.error) setError("root", { message: result.error });
     });
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h1>Sign in</h1>
-        </CardTitle>
-        <CardDescription>Welcome back to your salon.</CardDescription>
-      </CardHeader>
-      <CardContent className="mt-6">
-        <form onSubmit={handleSubmit(onSubmit)} noValidate aria-busy={pending}>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="login-email">Email</FieldLabel>
+    <AuthCard title="Sign in" description="Welcome back to your salon." notice={notice}>
+      {/* Sent before the page is ready, it must not put a password in the address. */}
+      <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate aria-busy={pending}>
+        <FieldGroup>
+          <FormField label="Email" error={errors.email}>
+            {(field) => (
+              <Input {...field} type="email" autoComplete="email" {...register("email")} />
+            )}
+          </FormField>
+          <FormField
+            label="Password"
+            error={errors.password}
+            action={
+              <Link
+                href="/forgot-password"
+                className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                Forgot it?
+              </Link>
+            }
+          >
+            {(field) => (
               <Input
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                aria-invalid={!!errors.email}
-                {...register("email")}
-              />
-              <FieldError errors={[errors.email]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="login-password">Password</FieldLabel>
-              <Input
-                id="login-password"
+                {...field}
                 type="password"
                 autoComplete="current-password"
-                aria-invalid={!!errors.password}
                 {...register("password")}
               />
-              <FieldError errors={[errors.password]} />
-            </Field>
-            {errors.root && (
-              <p role="alert" className="text-sm text-destructive">
-                {errors.root.message}
-              </p>
             )}
-            <Button type="submit" className="w-full" disabled={pending}>
-              {pending ? "Signing in..." : "Sign in"}
-            </Button>
-          </FieldGroup>
-        </form>
-        <p className="mt-4 text-center text-sm text-muted-foreground">
-          New to SalonFlow?{" "}
-          <Link href="/signup" className="text-foreground underline underline-offset-4">
-            Create an account
-          </Link>
-        </p>
-      </CardContent>
-    </Card>
+          </FormField>
+          <FormError error={errors.root} />
+          <Button type="submit" className="w-full" disabled={pending}>
+            {pending ? "Signing in…" : "Sign in"}
+          </Button>
+        </FieldGroup>
+      </form>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        New to SalonFlow?{" "}
+        <Link href="/signup" className="text-foreground underline underline-offset-4">
+          Create an account
+        </Link>
+      </p>
+    </AuthCard>
   );
 }

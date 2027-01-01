@@ -6,7 +6,7 @@
 -- policies these suites exist to verify.
 
 create schema if not exists test;
-grant usage on schema test to anon, authenticated;
+grant usage on schema test to anon, authenticated, service_role;
 
 -- Signs the session in as `user_id` by setting the claim `auth.uid()` reads.
 -- Session-scoped rather than transaction-scoped: psql runs each statement in
@@ -93,5 +93,41 @@ begin
   execute stmt;
   get diagnostics n = row_count;
   return n;
+end
+$$;
+
+-- Asserts that `stmt` is refused with an exact message, for functions that
+-- raise a code the application switches on ('slot_taken', 'too_late', …).
+-- SQLSTATE alone can't tell those apart.
+create function test.raises_message(stmt text, expected_message text, description text)
+returns void
+language plpgsql
+as $$
+begin
+  begin
+    execute stmt;
+  exception when others then
+    if sqlerrm = expected_message then
+      raise notice 'ok     - % [%]', description, sqlerrm;
+      return;
+    end if;
+    raise exception 'not ok - % (expected "%", got %: %)',
+      description, expected_message, sqlstate, sqlerrm;
+  end;
+  raise exception 'not ok - % (statement succeeded but should have been rejected)',
+    description;
+end
+$$;
+
+-- The other half of raises(): the statement has to go through.
+create function test.accepts(stmt text, description text)
+returns void
+language plpgsql
+as $$
+begin
+  execute stmt;
+  raise notice 'ok     - %', description;
+exception when others then
+  raise exception 'not ok - % (refused with %: %)', description, sqlstate, sqlerrm;
 end
 $$;

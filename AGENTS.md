@@ -1,9 +1,3 @@
-
-### `AGENTS.md`
-
-I’d make this the more general coding-agent contract, so Claude or another coding agent doesn't wander into portfolio-driven overengineering.
-
-```md
 # AGENTS.md
 
 ## Purpose
@@ -18,7 +12,8 @@ SalonFlow should become a credible, maintainable multi-tenant salon-management a
 
 Engineering maturity matters more than adding surface-area features.
 
-The current strategic priority is proving the production data path:
+The production data path is proven for every domain
+([docs/audit.md](docs/audit.md)), and has to stay so:
 
 ```text
 authenticate
@@ -34,7 +29,8 @@ enforce tenant boundaries with RLS
 reload with correct state
 ```
 
-Work toward this incrementally through coherent vertical slices.
+Extend it through coherent vertical slices. What comes next is in
+[docs/roadmap.md](docs/roadmap.md).
 
 Scope Discipline
 
@@ -186,7 +182,16 @@ Current primary checks are:
 npm run lint
 npm test
 npm run build
+npm run test:db            # SQL suites; needs Docker
+npm run test:integration   # the app's booking rules against the database's; needs Docker
+npm run test:e2e           # the demo in Chrome
+npm run test:stack         # the real API with three salons; needs `npm run stack`
+npm run test:e2e:stack     # whole workflows with a real database; needs it too
 ```
+
+The browser suites build into `.next`: run one at a time. Changing how times
+are offered or booked takes `test:db` and `test:integration`
+([docs/scheduling.md](docs/scheduling.md)).
 
 Run relevant checks before declaring work complete.
 

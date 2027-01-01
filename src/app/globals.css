@@ -35,6 +35,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-text: var(--primary-text);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -57,13 +58,17 @@
   --popover-foreground: oklch(0.141 0.005 285.823);
   --primary: oklch(0.508 0.118 165.612);
   --primary-foreground: oklch(0.979 0.021 166.113);
+  /* The primary colour as text. Dark mode's fill is too dark to read. */
+  --primary-text: oklch(0.508 0.118 165.612);
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
+  /* Dark enough to read on --muted as well as on white. */
+  --muted-foreground: oklch(0.53 0.016 285.938);
   --accent: oklch(0.967 0.001 286.375);
   --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* Dark enough to read on a tint of itself, which is what buttons use. */
+  --destructive: oklch(0.505 0.213 27.518);
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.705 0.015 286.067);
@@ -92,6 +97,7 @@
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.432 0.095 166.913);
   --primary-foreground: oklch(0.979 0.021 166.113);
+  --primary-text: oklch(0.765 0.177 163.223);
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.274 0.006 286.033);
@@ -117,6 +123,52 @@
   --sidebar-ring: oklch(0.552 0.016 285.938);
 }
 
+/* A salon's own accent on its public pages. Fills carry white text and
+   `--primary-text` sits on the page background, so both have to be readable. */
+[data-brand="rose"] {
+  --primary: var(--color-rose-700);
+  --primary-text: var(--color-rose-700);
+}
+[data-brand="violet"] {
+  --primary: var(--color-violet-700);
+  --primary-text: var(--color-violet-700);
+}
+[data-brand="sky"] {
+  --primary: var(--color-sky-700);
+  --primary-text: var(--color-sky-700);
+}
+[data-brand="amber"] {
+  --primary: var(--color-amber-700);
+  --primary-text: var(--color-amber-700);
+}
+[data-brand="slate"] {
+  --primary: var(--color-slate-700);
+  --primary-text: var(--color-slate-700);
+}
+[data-brand]:not([data-brand="emerald"]) {
+  --primary-foreground: oklch(1 0 0);
+}
+.dark [data-brand="rose"] {
+  --primary: var(--color-rose-800);
+  --primary-text: var(--color-rose-400);
+}
+.dark [data-brand="violet"] {
+  --primary: var(--color-violet-800);
+  --primary-text: var(--color-violet-400);
+}
+.dark [data-brand="sky"] {
+  --primary: var(--color-sky-800);
+  --primary-text: var(--color-sky-400);
+}
+.dark [data-brand="amber"] {
+  --primary: var(--color-amber-800);
+  --primary-text: var(--color-amber-400);
+}
+.dark [data-brand="slate"] {
+  --primary: var(--color-slate-600);
+  --primary-text: var(--color-slate-300);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -126,5 +178,17 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Steps of a booking differ in length. Without this the page shifts sideways
+     each time the scrollbar comes or goes. */
+  html:has([data-brand]) {
+    scrollbar-gutter: stable;
+  }
+  /* On a phone, the way forward covers the bottom of the page. Whatever gets
+     focus scrolls to where it can be seen. */
+  @media (width < 48rem) {
+    html:has([data-slot="step-actions"]) {
+      scroll-padding-bottom: 7rem;
+    }
   }
 }

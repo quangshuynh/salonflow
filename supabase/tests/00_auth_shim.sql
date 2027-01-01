@@ -13,9 +13,19 @@
 
 create schema if not exists auth;
 
+-- Supabase installs extensions here rather than into `public`.
+create schema if not exists extensions;
+
 create table auth.users (
   id    uuid primary key default gen_random_uuid(),
   email text unique
+);
+
+-- What the sign-in service writes down about who signed in and out.
+create table auth.audit_log_entries (
+  id         uuid primary key default gen_random_uuid(),
+  payload    json,
+  created_at timestamptz default now()
 );
 
 -- Supabase resolves the caller from the verified JWT, exposed to SQL as a
@@ -34,8 +44,9 @@ as $$
   )::uuid
 $$;
 
--- The two roles PostgREST switches into. `nologin` matches Supabase: they are
--- assumed via SET ROLE, never connected to directly.
+-- The roles PostgREST switches into. `nologin` matches Supabase: they are
+-- assumed via SET ROLE, never connected to directly. `service_role` bypasses
+-- RLS there too, which is why the web app never holds its key.
 do $$
 begin
   create role anon nologin;
@@ -50,8 +61,16 @@ exception when duplicate_object then null;
 end
 $$;
 
-grant usage on schema auth   to anon, authenticated;
-grant usage on schema public to anon, authenticated;
+do $$
+begin
+  create role service_role nologin bypassrls;
+exception when duplicate_object then null;
+end
+$$;
+
+grant usage on schema auth       to anon, authenticated, service_role;
+grant usage on schema public     to anon, authenticated, service_role;
+grant usage on schema extensions to anon, authenticated, service_role;
 grant select on auth.users   to authenticated;
 
 -- Supabase grants full table privileges to both roles and relies on RLS —
@@ -59,6 +78,12 @@ grant select on auth.users   to authenticated;
 -- that is essential: if the roles had no privileges, the assertions below
 -- would pass for the wrong reason (permission denied instead of RLS).
 alter default privileges in schema public
-  grant all on tables to anon, authenticated;
+  grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public
-  grant all on sequences to anon, authenticated;
+  grant all on sequences to anon, authenticated, service_role;
+
+-- Functions too: every function created in `public` is callable by `anon`
+-- through the Data API unless a migration revokes it. Without this default,
+-- a forgotten revoke would pass here and be exposed in production.
+alter default privileges in schema public
+  grant all on functions to anon, authenticated, service_role;

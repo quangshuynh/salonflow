@@ -1,7 +1,8 @@
 import Link from "next/link";
 
+import { IS_DEMO, LINKS } from "@/components/marketing/start";
 import { BrandLogo } from "@/components/shared/brand-logo";
-import { APP_NAME, MARKETING_NAV } from "@/lib/constants";
+import { APP_NAME } from "@/lib/constants";
 
 export function SiteFooter() {
   return (
@@ -18,20 +19,17 @@ export function SiteFooter() {
           aria-label="Footer"
           className="flex flex-wrap items-center gap-x-6 gap-y-2"
         >
-          {MARKETING_NAV.map((item) => (
+          {LINKS.map((item) => (
             <Link key={item.href} href={item.href} className="hover:text-foreground">
               {item.title}
             </Link>
           ))}
-          <Link href="/dashboard" className="hover:text-foreground">
-            Dashboard
-          </Link>
         </nav>
       </div>
       <div className="mx-auto w-full max-w-5xl border-t px-4 py-4 text-xs text-muted-foreground sm:px-6">
         <p>
-          © {new Date().getFullYear()} {APP_NAME}. Demo application running on
-          sample data.
+          © {new Date().getFullYear()} {APP_NAME}.
+          {IS_DEMO && " Demo application running on sample data."}
         </p>
       </div>
     </footer>

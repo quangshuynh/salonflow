@@ -1,0 +1,72 @@
+# The stack that `npm run stack` starts on this machine: PostgreSQL with the
+# migrations applied, sign-in, the REST API, and a mailbox that catches email
+# instead of sending it. Nothing here reaches a hosted project unless somebody
+# runs `supabase config push`. Don't: it would turn off email confirmation.
+
+project_id = "salonflow"
+
+# Ports of its own, so that it can run beside another project's stack.
+[api]
+enabled = true
+port = 54521
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+# What hosted projects have. The app must never depend on more.
+max_rows = 1000
+
+[db]
+port = 54522
+shadow_port = 54520
+major_version = 17
+
+# Salons are made by scripts/lib/local-salons.mjs, through sign-up and the API
+# like anybody's, not by writing rows underneath them.
+[db.seed]
+enabled = false
+
+[local_smtp]
+enabled = true
+port = 54524
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/**", "http://localhost:3120/**"]
+minimum_password_length = 8
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+# Whoever signed in more than a day ago can't change the password with that
+# alone. The app is stricter: it only takes one from a link that has just
+# been opened (src/features/auth/session.ts).
+secure_password_change = true
+
+# A hosted project needs these two as well: docs/supabase-setup.md. Their
+# links work in whichever browser they are opened, and the one for a new
+# password isn't used up by a mail scanner that opens it first.
+[auth.email.template.confirmation]
+subject = "Confirm your email address"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Choose a new password for SalonFlow"
+content_path = "./supabase/templates/recovery.html"
+
+# Not used by the app.
+[realtime]
+enabled = false
+
+[storage]
+enabled = false
+
+[studio]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

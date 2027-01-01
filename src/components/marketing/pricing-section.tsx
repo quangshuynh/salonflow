@@ -1,55 +1,10 @@
-import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, Clock } from "lucide-react";
 
+import { START } from "@/components/marketing/start";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
+import { PLANS } from "@/features/account/plans";
 import { cn } from "@/lib/utils";
-
-type Tier = {
-  name: string;
-  price: number;
-  description: string;
-  features: string[];
-  highlighted?: boolean;
-};
-
-const TIERS: Tier[] = [
-  {
-    name: "Starter",
-    price: 29,
-    description: "For independent stylists and single chairs.",
-    features: [
-      "1 location",
-      "Up to 3 staff members",
-      "Scheduling & calendar",
-      "Customer directory",
-    ],
-  },
-  {
-    name: "Pro",
-    price: 59,
-    description: "For growing salons that live by the book.",
-    highlighted: true,
-    features: [
-      "Everything in Starter",
-      "Unlimited staff",
-      "Revenue reports",
-      "Service menu management",
-      "Priority support",
-    ],
-  },
-  {
-    name: "Business",
-    price: 99,
-    description: "For multi-location studios and franchises.",
-    features: [
-      "Everything in Pro",
-      "Multiple locations",
-      "Staff permissions",
-      "Data export",
-    ],
-  },
-];
 
 export function PricingSection() {
   return (
@@ -59,15 +14,12 @@ export function PricingSection() {
           <h2 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
             Simple pricing that scales with your chairs
           </h2>
-          <p className="mt-3 text-pretty text-muted-foreground">
-            Planned plans for launch. Billing isn&apos;t live yet — every
-            feature below is open in the demo.
-          </p>
+          <p className="mt-3 text-pretty text-muted-foreground">{START.pricing}</p>
         </div>
         <div className="mt-10 grid gap-4 sm:mt-12 sm:gap-6 lg:grid-cols-3">
-          {TIERS.map((tier) => (
+          {PLANS.map((tier) => (
             <div
-              key={tier.name}
+              key={tier.id}
               className={cn(
                 "flex flex-col rounded-xl border bg-background p-6",
                 tier.highlighted && "border-primary shadow-sm"
@@ -75,7 +27,7 @@ export function PricingSection() {
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-medium">{tier.name}</h3>
-                {tier.highlighted && <Badge>Most popular</Badge>}
+                {tier.highlighted && <Badge>Recommended</Badge>}
               </div>
               <p className="mt-4">
                 <span className="text-3xl font-semibold tracking-tight">
@@ -88,22 +40,27 @@ export function PricingSection() {
               </p>
               {/* Grows so the CTA sits on a shared baseline across tiers. */}
               <ul className="mt-6 flex flex-1 flex-col gap-2.5 text-sm">
-                {tier.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                    {feature}
+                {tier.features.map(({ label, planned }) => (
+                  <li key={label} className="flex items-start gap-2">
+                    {planned ? (
+                      <Clock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    ) : (
+                      <Check className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden />
+                    )}
+                    <span>
+                      {label}
+                      {planned && <span className="text-muted-foreground"> (planned)</span>}
+                    </span>
                   </li>
                 ))}
               </ul>
-              <Button
+              <ButtonLink
+                href={START.href}
                 className="mt-8"
                 variant={tier.highlighted ? "default" : "outline"}
-                nativeButton={false}
-                render={<Link href="/dashboard" />}
-                aria-label={`Explore the demo — ${tier.name} plan`}
               >
-                Explore the demo
-              </Button>
+                {START.label}
+              </ButtonLink>
             </div>
           ))}
         </div>
