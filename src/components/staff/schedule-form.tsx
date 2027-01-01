@@ -55,7 +55,14 @@ export function ScheduleForm({
         setError({ message: result.error });
         return;
       }
-      setSaved(draft);
+      // Hours that meet were saved as one. Whatever was typed since stays.
+      const asSaved = {
+        ...draft,
+        hours: draft.follows ? draft.hours : toRows(values.hours),
+        breaks: toRows(values.breaks),
+      };
+      setSaved(asSaved);
+      setDraft((current) => (current === draft ? asSaved : current));
       setSubmitted(false);
       toast.add({ title: `Saved ${member.name}'s hours` });
     });

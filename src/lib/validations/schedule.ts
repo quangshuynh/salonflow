@@ -12,7 +12,25 @@ const windowSchema = z
     error: "The end has to be after the start",
   });
 
-/** A week of them. Two on the same day may meet, but not overlap. */
+type Window = z.infer<typeof windowSchema>;
+
+/** Time that carries straight on is one stretch, and is only stored as one. */
+function joinMeeting(windows: Window[]): Window[] {
+  const joined: Window[] = [];
+  for (const window of [...windows].sort(
+    (a, b) => a.weekday - b.weekday || a.startsMin - b.startsMin
+  )) {
+    const last = joined.at(-1);
+    if (last?.weekday === window.weekday && last.endsMin === window.startsMin) {
+      last.endsMin = window.endsMin;
+    } else {
+      joined.push({ ...window });
+    }
+  }
+  return joined;
+}
+
+/** A week of them, in order. Two on the same day may meet, but not overlap. */
 export const weekSchema = z
   .array(windowSchema)
   .max(70)
@@ -33,7 +51,8 @@ export const weekSchema = z
         });
       }
     });
-  });
+  })
+  .transform(joinMeeting);
 
 /** Aborts, so that nothing goes on to compare a date that isn't one. */
 const date = z

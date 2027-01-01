@@ -69,7 +69,7 @@ export default async function StaffMemberPage({ params }: Params) {
         description="When they work each week, and when they stop for a break."
       >
         <ScheduleForm
-          key={JSON.stringify(schedule?.hours)}
+          key={member.id}
           member={member}
           schedule={schedule ?? { hours: [], breaks: [] }}
         />

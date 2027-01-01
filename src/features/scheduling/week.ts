@@ -45,7 +45,7 @@ export function checkWeek(rows: WeekRow[]): {
     errors[index] ??= message;
   }
   if (!parsed.success || Object.keys(errors).length > 0) return { errors };
-  return { windows: parsed.data.sort(inOrder), errors };
+  return { windows: parsed.data, errors };
 }
 
 /** Gives every other day in use the same times as this one. Days off stay off. */

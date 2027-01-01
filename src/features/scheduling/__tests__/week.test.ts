@@ -31,6 +31,12 @@ describe("the week editor's rows", () => {
     ]);
   });
 
+  it("become one stretch where they meet", () => {
+    const { windows, errors } = checkWeek([row(1, "12:00", "18:00"), row(1, "09:00", "12:00")]);
+    expect(windows).toEqual([{ weekday: 1, startsMin: 540, endsMin: 1080 }]);
+    expect(errors).toEqual({});
+  });
+
   it("say which row is wrong, and why", () => {
     const { windows, errors } = checkWeek([
       row(1, "09:00", "12:00"),

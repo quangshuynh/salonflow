@@ -147,9 +147,25 @@ describe("weekSchema", () => {
     endsMin,
   });
 
-  it("accepts a split day whose halves meet, and any day off", () => {
+  it("accepts a split day, and any day off", () => {
     expect(problems(weekSchema, [])).toEqual([]);
-    expect(problems(weekSchema, [window(1, 540, 720), window(1, 720, 1080)])).toEqual([]);
+    expect(problems(weekSchema, [window(1, 540, 720), window(1, 780, 1080)])).toEqual([]);
+  });
+
+  it("joins times that meet, which the database only takes as one", () => {
+    expect(weekSchema.parse([window(1, 540, 720), window(1, 720, 1080)])).toEqual([
+      window(1, 540, 1080),
+    ]);
+    // In whatever order they were typed, however many there are.
+    expect(
+      weekSchema.parse([
+        window(2, 720, 900),
+        window(1, 540, 720),
+        window(2, 540, 720),
+        window(2, 960, 1080),
+        window(2, 900, 930),
+      ])
+    ).toEqual([window(1, 540, 720), window(2, 540, 930), window(2, 960, 1080)]);
   });
 
   it("refuses times that overlap on one day, but not on different ones", () => {

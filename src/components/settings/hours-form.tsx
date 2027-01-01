@@ -46,7 +46,10 @@ export function HoursForm({ hours }: { hours: DayWindow[] }) {
         setError({ message: result.error });
         return;
       }
-      setSaved(rows);
+      // Hours that meet were saved as one. Whatever was typed since stays.
+      const asSaved = toRows(windows);
+      setSaved(asSaved);
+      setRows((current) => (current === rows ? asSaved : current));
       setSubmitted(false);
       toast.add({ title: "Saved your opening hours" });
     });
