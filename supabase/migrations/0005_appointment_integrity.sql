@@ -254,7 +254,10 @@ select
   count(a.id) filter (where a.status = 'no-show')                  as no_shows,
   min(a.starts_at) filter (
     where a.status in ('pending', 'confirmed') and a.starts_at > now()
-  )                                                                as next_visit
+  )                                                                as next_visit,
+  min(a.starts_at) filter (
+    where a.status not in ('cancelled', 'no-show')
+  )                                                                as first_visit
 from customers c
 left join appointments a on a.customer_id = c.id
 group by c.id;

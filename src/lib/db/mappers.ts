@@ -10,6 +10,7 @@ import type {
   AppointmentStatus,
   AppointmentWithRelations,
   Customer,
+  CustomerDetails,
   Service,
   ServiceCategory,
   StaffMember,
@@ -82,6 +83,8 @@ export type CustomerStatsRow = {
   last_visit: string | null;
   next_visit: string | null;
   no_shows: number;
+  /** Over or still to come, but neither cancelled nor missed. */
+  first_visit: string | null;
 };
 
 /** What a form says about a customer, as columns. Left empty is not known. */
@@ -93,16 +96,22 @@ export function customerColumns({
   return { name, email: email || null, phone: phone || null };
 }
 
-export function mapCustomer(
-  row: CustomerRow,
-  stats?: CustomerStatsRow
-): Customer {
+function mapCustomerDetails(row: CustomerRow): CustomerDetails {
   return {
     id: row.id,
     name: row.name,
     email: row.email ?? "",
     phone: row.phone ?? "",
     createdAt: row.created_at,
+  };
+}
+
+export function mapCustomer(
+  row: CustomerRow,
+  stats?: CustomerStatsRow
+): Customer {
+  return {
+    ...mapCustomerDetails(row),
     lastVisit: stats?.last_visit ?? null,
     nextVisit: stats?.next_visit ?? null,
     totalVisits: stats?.total_visits ?? 0,
@@ -214,7 +223,7 @@ export function mapAppointmentWithRelations(
 ): AppointmentWithRelations {
   return {
     ...mapAppointment(row),
-    customer: mapCustomer(row.customer),
+    customer: mapCustomerDetails(row.customer),
     staff: mapStaff(row.staff),
     service: mapService(row.service),
   };

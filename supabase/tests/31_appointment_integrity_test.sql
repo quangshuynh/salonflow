@@ -201,5 +201,19 @@ select test.eq(
   (select no_shows from customer_stats where customer_id = :'CUST'), 1::bigint,
   'stats: no-shows are counted');
 
+insert into customers (business_id, name) values (:'BIZ', 'New Here') returning id as new_here \gset
+insert into appointments (business_id, customer_id, staff_id, service_id, starts_at, ends_at, status)
+select :'BIZ', :'new_here', :'STAFF', :'CUT', starts, starts + interval '1 hour', became
+from (values
+  (timestamptz '2026-05-04 17:00+00', 'no-show'::appointment_status),
+  ('2026-05-05 17:00+00', 'cancelled'),
+  ('2026-05-07 17:00+00', 'pending'),
+  ('2026-05-06 17:00+00', 'confirmed')
+) as visits (starts, became);
+select test.eq(
+  (select first_visit from customer_stats where customer_id = :'new_here'),
+  timestamptz '2026-05-06 17:00+00',
+  'stats: the first visit is the earliest that took place, or still can');
+
 reset role;
 select test.sign_out();

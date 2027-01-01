@@ -15,8 +15,13 @@ vi.mock("@/lib/db/server", () => ({ createClient: vi.fn() }));
 
 const { revalidatePath } = await import("next/cache");
 const { createClient } = await import("@/lib/db/server");
-const { getAppointmentsBetween, getAppointmentsOn, getTodaysAppointments, searchAppointments } =
-  await import("@/features/appointments/queries");
+const {
+  getAppointmentsBetween,
+  getAppointmentsOn,
+  getOpenRequests,
+  getTodaysAppointments,
+  searchAppointments,
+} = await import("@/features/appointments/queries");
 const {
   createAppointment,
   getFreeTimes,
@@ -144,6 +149,30 @@ describe("reads", () => {
     expect((await getTodaysAppointments()).map(({ id }) => id)).toEqual(["this morning"]);
   });
 
+  it("tells somebody's first visit from a regular's next one", async () => {
+    const regular = customerRow({ id: "c2222222-2222-4222-8222-222222222222", name: "Regular" });
+    const starts_at = "2026-06-18T17:00:00+00:00";
+    connect({
+      appointments: rows([
+        appointmentRow({ status: "pending", starts_at }),
+        appointmentRow({
+          status: "pending",
+          starts_at,
+          customer: regular,
+          customer_id: regular.id,
+        }),
+      ]),
+      customer_stats: rows([
+        { customer_id: regular.id, first_visit: "2024-03-02T18:00:00+00:00" },
+        { customer_id: IDS.customer, first_visit: starts_at },
+      ]),
+    });
+    const requests = await getOpenRequests();
+    expect(requests.map(({ customer, isFirstVisit }) => [customer.name, isFirstVisit])).toEqual([
+      ["Alice Anders", true],
+      ["Regular", false],
+    ]);
+  });
 
   it("shows the last page to somebody who asks for one past the end", async () => {
     const search = { when: "upcoming", status: null, staffId: null, text: "" } as const;

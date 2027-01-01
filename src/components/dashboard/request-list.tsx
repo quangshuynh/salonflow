@@ -12,10 +12,10 @@ import { updateAppointmentStatus } from "@/features/appointments/actions";
 import { attempt } from "@/lib/attempt";
 import { countOf, formatDay, formatTime } from "@/lib/format";
 import { toZoned } from "@/lib/time";
-import type { AppointmentWithRelations } from "@/types";
+import type { AppointmentRequest } from "@/types";
 
 /** Bookings made online that the salon still has to say yes or no to. */
-export function RequestList({ requests }: { requests: AppointmentWithRelations[] }) {
+export function RequestList({ requests }: { requests: AppointmentRequest[] }) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Answering the last one leaves a line saying so, where focus can go.
   const [answered, setAnswered] = useState(false);
@@ -49,7 +49,7 @@ function Request({
   headingRef,
   onAnswered,
 }: {
-  request: AppointmentWithRelations;
+  request: AppointmentRequest;
   /** Where focus goes: the row is about to leave, and its buttons with it. */
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   onAnswered: () => void;
@@ -61,7 +61,7 @@ function Request({
   const [declining, setDeclining] = useState(false);
   const [error, setError] = useState<{ message: string } | null>(null);
 
-  const { id, customer, service, staff, startsAt } = request;
+  const { id, customer, service, staff, startsAt, isFirstVisit } = request;
   const { date } = toZoned(Date.parse(startsAt), timeZone);
   const when = `${formatDay(date, "long")} at ${formatTime(startsAt, timeZone)}`;
 
@@ -91,7 +91,7 @@ function Request({
             >
               {customer.name}
             </button>
-            {customer.totalVisits === 0 && (
+            {isFirstVisit && (
               <span className="font-normal text-muted-foreground"> (first visit)</span>
             )}
           </p>

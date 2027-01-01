@@ -21,6 +21,7 @@ import {
   mapAppointmentWithRelations,
   type AppointmentEventRow,
   type AppointmentJoinedRow,
+  type CustomerStatsRow,
 } from "@/lib/db/mappers";
 import { pageOf, readAllRows, readPage } from "@/lib/db/rows";
 import { customerFilter, matchesCustomer } from "@/lib/db/search";
@@ -29,6 +30,7 @@ import { addDays, todayIn, toZoned, zonedToInstant, type LocalDate } from "@/lib
 import type {
   Appointment,
   AppointmentEvent,
+  AppointmentRequest,
   AppointmentStatus,
   AppointmentWithRelations,
 } from "@/types";
@@ -196,14 +198,23 @@ export async function getTodaysAppointments(): Promise<AppointmentWithRelations[
 }
 
 /** Requests made online that nobody has answered yet, soonest first. */
-export async function getOpenRequests(): Promise<AppointmentWithRelations[]> {
+export async function getOpenRequests(): Promise<AppointmentRequest[]> {
   if (!getSupabaseEnv()) {
     const demo = await getDemo();
     const now = new Date(demo.now).toISOString();
+    // They are in order, so the first one found is the earliest.
+    const firstVisitOf = (id: string) =>
+      demo.appointments.find(
+        ({ customerId, status }) =>
+          customerId === id && status !== "cancelled" && status !== "no-show"
+      );
     return withRelations(
       demo,
       demo.appointments.filter(({ status, startsAt }) => status === "pending" && startsAt > now)
-    );
+    ).map((request) => ({
+      ...request,
+      isFirstVisit: firstVisitOf(request.customerId)?.id === request.id,
+    }));
   }
 
   const supabase = await createClient();
@@ -215,7 +226,23 @@ export async function getOpenRequests(): Promise<AppointmentWithRelations[]> {
     .order("starts_at")
     .limit(100);
   if (error) throw error;
-  return (data as AppointmentJoinedRow[]).map(mapAppointmentWithRelations);
+  const requests = (data as AppointmentJoinedRow[]).map(mapAppointmentWithRelations);
+  if (requests.length === 0) return [];
+
+  const { data: stats, error: statsError } = await supabase
+    .from("customer_stats")
+    .select("customer_id, first_visit")
+    .in("customer_id", [...new Set(requests.map(({ customerId }) => customerId))]);
+  if (statsError) throw statsError;
+  const firstVisits = new Map(
+    (stats as Pick<CustomerStatsRow, "customer_id" | "first_visit">[]).map(
+      ({ customer_id, first_visit }) => [customer_id, Date.parse(first_visit ?? "")]
+    )
+  );
+  return requests.map((request) => ({
+    ...request,
+    isFirstVisit: firstVisits.get(request.customerId) === Date.parse(request.startsAt),
+  }));
 }
 
 export type AppointmentSearch = {

@@ -21,7 +21,7 @@ import { getSalonSchedule } from "@/features/scheduling/queries";
 import { getBusinessSettings, getNow } from "@/features/settings/queries";
 import { getStaff } from "@/features/staff/queries";
 import { addDays, todayIn, zonedToInstant, type LocalDate } from "@/lib/time";
-import type { AppointmentWithRelations } from "@/types";
+import type { AppointmentRequest, AppointmentWithRelations } from "@/types";
 
 export type Today = {
   date: LocalDate;
@@ -31,7 +31,7 @@ export type Today = {
   appointments: AppointmentWithRelations[];
   team: CalendarDay["columns"];
   /** Requests nobody has answered yet, for any day. */
-  requests: AppointmentWithRelations[];
+  requests: AppointmentRequest[];
   /** People who became customers in the last week. */
   newCustomers: number;
 };

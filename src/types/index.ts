@@ -38,12 +38,17 @@ export type StaffMember = {
   createdAt: string;
 };
 
-export type Customer = {
+/** Who somebody is, as an appointment carries it. */
+export type CustomerDetails = {
   id: string;
   name: string;
   email: string;
   phone: string;
   createdAt: string;
+};
+
+/** Somebody in the salon's records, with what their visits add up to. */
+export type Customer = CustomerDetails & {
   lastVisit: string | null;
   nextVisit: string | null;
   totalVisits: number;
@@ -87,9 +92,15 @@ export type Appointment = {
 };
 
 export type AppointmentWithRelations = Appointment & {
-  customer: Customer;
+  customer: CustomerDetails;
   staff: StaffMember;
   service: Service;
+};
+
+/** A booking made online that the salon still has to answer. */
+export type AppointmentRequest = AppointmentWithRelations & {
+  /** They have never been, and have nothing booked before it. */
+  isFirstVisit: boolean;
 };
 
 export type AppointmentActor = "staff" | "customer" | "system";
