@@ -82,7 +82,7 @@ insert into staff_services (business_id, staff_id, service_id) values
 
 -- A salon that is open around the clock.
 insert into businesses (id, name, slug, timezone, online_booking_enabled, booking_interval_min, booking_min_notice_min)
-  values ('40000000-0000-4000-8000-0000000000b4', 'All Night', 'all-night', 'UTC', true, 30, 120);
+  values ('40000000-0000-4000-8000-0000000000b4', 'All Night', 'all-night', 'Atlantic/Reykjavik', true, 30, 120);
 insert into staff (id, business_id, name, role)
   values ('40000000-0000-4000-8000-0000000000d5', '40000000-0000-4000-8000-0000000000b4', 'Nox', 'barber');
 insert into services (id, business_id, name, category, duration_min, price_cents)

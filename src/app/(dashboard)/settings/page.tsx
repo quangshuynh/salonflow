@@ -54,7 +54,7 @@ export default async function SettingsPage() {
         title="Time zone"
         description="Your calendar and your booking page both run on your salon's clock, wherever they're opened."
       >
-        <TimeZoneForm key={timeZone} current={timeZone} zones={timeZones()} />
+        <TimeZoneForm current={timeZone} zones={timeZones()} />
       </SettingsSection>
 
       <SettingsSection
@@ -98,7 +98,6 @@ export default async function SettingsPage() {
         description="Written for you whenever somebody books online, or their booking changes."
       >
         <CustomerEmail
-          key={settings.reminderLeadMin}
           delivered={emailReachesCustomers()}
           reminderLeadMin={settings.reminderLeadMin}
           samples={samples}

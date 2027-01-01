@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import type { FieldControl } from "@/components/shared/form-field";
 import { useDeviceTimeZone } from "@/hooks/use-device-time-zone";
+import { UNSET_TIME_ZONE } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /** "America/Indiana/Knox" reads as "Indiana, Knox" under America. */
@@ -25,7 +26,9 @@ export function TimeZoneField({
   onChange: (zone: string) => void;
   className?: string;
 }) {
-  const device = useDeviceTimeZone();
+  const zoneHere = useDeviceTimeZone();
+  // Some browsers say this to everybody, to give nothing away.
+  const device = zoneHere === UNSET_TIME_ZONE ? null : zoneHere;
   const known = new Set(zones);
   if (value) known.add(value);
   if (device) known.add(device);

@@ -15,9 +15,9 @@
 insert into auth.users (id, email) values
   (:'OWNER', 'owner@account.example'), (:'PARTNER', 'partner@account.example'),
   (:'OWNER_O', 'owner@other-account.example'), (:'NOBODY', 'nobody@account.example');
-insert into businesses (id, name, slug, online_booking_enabled) values
-  (:'SALON', 'Account Salon', 'account-salon', true),
-  (:'OTHER', 'Other Account', 'other-account', true);
+insert into businesses (id, name, slug, timezone, online_booking_enabled) values
+  (:'SALON', 'Account Salon', 'account-salon', 'America/New_York', true),
+  (:'OTHER', 'Other Account', 'other-account', 'America/New_York', true);
 insert into profiles (id, business_id, full_name) values
   (:'OWNER', :'SALON', 'Owner'), (:'PARTNER', :'SALON', 'Partner'), (:'OWNER_O', :'OTHER', 'Other');
 

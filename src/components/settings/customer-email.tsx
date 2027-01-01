@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import type { SampleEmail } from "@/features/notifications/samples";
 import type { NotificationKind } from "@/features/notifications/types";
 import { updateReminder } from "@/features/settings/actions";
+import { useDraft } from "@/hooks/use-draft";
 import { attempt } from "@/lib/attempt";
 import { formatWait } from "@/lib/format";
 import { REMINDER_CHOICES } from "@/lib/validations/settings";
@@ -58,7 +59,7 @@ const OFF = "off";
 function ReminderForm({ current }: { current: number | null }) {
   const toast = useToast();
   const [pending, startTransition] = useTransition();
-  const [lead, setLead] = useState(current);
+  const [lead, setLead] = useDraft(current);
   const [error, setError] = useState<{ message: string } | null>(null);
   // Whatever is already set stays a choice, listed or not.
   const choices = [...new Set([...REMINDER_CHOICES, ...(current === null ? [] : [current])])];

@@ -17,7 +17,8 @@ beforeEach(async () => {
     declare salon uuid; cut uuid;
     begin
       insert into businesses (name, slug, timezone, online_booking_enabled, booking_min_notice_min)
-        values ('Race', '${ROUND.salon}', 'UTC', true, 0) returning id into salon;
+        -- On the same clock as the times below, all year.
+        values ('Race', '${ROUND.salon}', 'Atlantic/Reykjavik', true, 0) returning id into salon;
       insert into business_hours (business_id, weekday, starts_min, ends_min)
         select salon, d, 0, 1440 from generate_series(0, 6) d;
       insert into staff (business_id, name, role)

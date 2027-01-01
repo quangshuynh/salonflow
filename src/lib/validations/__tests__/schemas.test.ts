@@ -244,5 +244,7 @@ describe("timeZoneSchema", () => {
     expect(problems(timeZoneSchema, "America/Chicago")).toEqual([]);
     expect(problems(timeZoneSchema, "Mars/Olympus")).toEqual([""]);
     expect(problems(timeZoneSchema, "")).toEqual([""]);
+    // What a salon has until it chooses.
+    expect(problems(timeZoneSchema, "UTC")).toEqual([""]);
   });
 });

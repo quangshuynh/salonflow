@@ -57,6 +57,9 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+/** What a salon has until it chooses a zone. Nobody lives in this one. */
+export const UNSET_TIME_ZONE = "UTC";
+
 /** Every zone somebody might live in, as "Region/City". */
 export function timeZones(): string[] {
   return Intl.supportedValuesOf("timeZone").filter(

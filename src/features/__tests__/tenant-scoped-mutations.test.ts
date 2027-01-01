@@ -217,6 +217,22 @@ describe("domain-specific failures", () => {
     expect(error).not.toMatch(/constraint|key|businesses/);
   });
 
+  it("asks for a time zone before customers can book", async () => {
+    connect({
+      businesses: {
+        data: null,
+        error: {
+          code: "23514",
+          message:
+            'new row for relation "businesses" violates check constraint "businesses_enabled_needs_timezone_check"',
+        },
+      },
+    });
+    const { error } = await settings.updateBookingSettings(BOOKING_SETTINGS);
+    expect(error).toMatch(/choose your time zone first/i);
+    expect(error).not.toMatch(/constraint|businesses/);
+  });
+
   it("only sends on a time zone that both this server and the database know", async () => {
     const { written } = connect({
       businesses: { data: null, error: { code: "22023", message: "unknown time zone" } },

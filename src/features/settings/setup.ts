@@ -1,6 +1,7 @@
 import type { BookingOptions } from "@/features/appointments/options";
 import type { DayWindow } from "@/features/scheduling/types";
 import type { BusinessSettings } from "@/features/settings/types";
+import { UNSET_TIME_ZONE } from "@/lib/time";
 
 export type SetupStep = {
   id: "time-zone" | "hours" | "services" | "team" | "online-booking";
@@ -10,9 +11,6 @@ export type SetupStep = {
   href: string;
   done: boolean;
 };
-
-/** Until a salon picks a zone it has this one, which nobody lives in. */
-const UNSET_TIME_ZONE = "UTC";
 
 /** What a salon needs before customers can book, in the order that works. */
 export function setupSteps({

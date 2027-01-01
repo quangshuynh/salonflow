@@ -56,6 +56,9 @@ select test.eq(
   test.affected($$update businesses set slug = 'salon-e', online_booking_enabled = true$$),
   1::bigint, 'online booking: an owner can switch it on with an address');
 select test.raises(
+  $$update businesses set timezone = 'UTC'$$, '23514',
+  'online booking: cannot be on while the time zone is still to be chosen');
+select test.raises(
   $$update businesses set booking_interval_min = 7$$, '23514',
   'booking rules: an interval that does not divide an hour is refused');
 

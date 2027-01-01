@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BRAND_COLORS } from "@/features/booking/types";
-import { isValidTimeZone } from "@/lib/time";
+import { isValidTimeZone, UNSET_TIME_ZONE } from "@/lib/time";
 
 export const businessProfileSchema = z.object({
   name: z.string().trim().min(2, "Business name must be at least 2 characters").max(80, "Name is too long"),
@@ -17,7 +17,9 @@ export const businessProfileSchema = z.object({
 
 export type BusinessProfileValues = z.infer<typeof businessProfileSchema>;
 
-export const timeZoneSchema = z.string().refine(isValidTimeZone, "Pick a time zone");
+export const timeZoneSchema = z
+  .string()
+  .refine((zone) => zone !== UNSET_TIME_ZONE && isValidTimeZone(zone), "Pick a time zone");
 
 /** The choices offered for each rule; the database accepts a wider range. */
 export const BOOKING_CHOICES = {

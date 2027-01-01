@@ -21,8 +21,9 @@ insert into businesses
   (id, name, slug, timezone, online_booking_enabled, booking_auto_confirm,
    booking_interval_min, booking_min_notice_min, booking_change_notice_min)
 values
-  (:'SALON', 'Mail Salon', 'mail-salon', 'UTC', true, false, 30, 0, 0),
-  (:'OTHER', 'Other Mail', 'other-mail', 'UTC', true, true, 30, 0, 0);
+  -- On the same clock as the servers are, all year.
+  (:'SALON', 'Mail Salon', 'mail-salon', 'Atlantic/Reykjavik', true, false, 30, 0, 0),
+  (:'OTHER', 'Other Mail', 'other-mail', 'Atlantic/Reykjavik', true, true, 30, 0, 0);
 insert into profiles (id, business_id, full_name) values
   (:'OWNER', :'SALON', 'Owner'), (:'OWNER_O', :'OTHER', 'Other');
 insert into staff (id, business_id, name, role) values

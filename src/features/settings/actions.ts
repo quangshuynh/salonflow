@@ -35,10 +35,14 @@ const SLUG_TAKEN = "Another salon uses that address. Try a different one.";
 const CLOSING =
   "Your salon is closing, so it can't take bookings online. Keep it open first, further down this page.";
 const UNKNOWN_ZONE = "That time zone isn't available. Pick another one nearby.";
+const NEEDS_ZONE =
+  "Choose your time zone first, further up this page. Customers book on your salon's clock.";
 
 const UNIQUE = "23505";
 /** What the database raises for a zone it doesn't have. */
 const INVALID_VALUE = "22023";
+/** What it calls the rule that a salon has one before customers can book. */
+const ZONE_RULE = "businesses_enabled_needs_timezone_check";
 
 /** Settings reach every page, through the salon's clock if nothing else. */
 function refresh() {
@@ -60,6 +64,7 @@ async function updateBusiness(
     if (error?.code === UNIQUE) return { error: SLUG_TAKEN };
     if (error?.code === INVALID_VALUE) return { error: UNKNOWN_ZONE };
     if (error?.message === "account_closing") return { error: CLOSING };
+    if (error?.message.includes(ZONE_RULE)) return { error: NEEDS_ZONE };
     if (error) throw error;
     if (!data) return { error: SAVE_FAILED };
   } catch (error) {

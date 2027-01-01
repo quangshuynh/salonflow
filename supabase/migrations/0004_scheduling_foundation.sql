@@ -34,8 +34,9 @@ $$;
 
 alter table businesses
   -- IANA name. Every wall-clock time in the product is read in this zone.
-  -- 'UTC' means "not chosen yet": the app asks for a real one before it lets
-  -- online booking be switched on.
+  -- 'UTC' means "not chosen yet", and customers can't book on a clock that
+  -- nobody chose. Places that live by it have a name of their own, such as
+  -- Atlantic/Reykjavik.
   add column timezone text not null default 'UTC',
   -- The public address: /book/<slug>.
   add column slug text,
@@ -60,6 +61,8 @@ alter table businesses
     check (slug ~ '^[a-z0-9]([a-z0-9-]{1,46})[a-z0-9]$'),
   add constraint businesses_enabled_needs_slug_check
     check (not online_booking_enabled or slug is not null),
+  add constraint businesses_enabled_needs_timezone_check
+    check (not online_booking_enabled or timezone <> 'UTC'),
   add constraint businesses_about_length_check
     check (char_length(about) <= 600),
   add constraint businesses_brand_color_check
