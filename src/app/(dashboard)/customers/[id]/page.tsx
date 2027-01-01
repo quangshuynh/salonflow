@@ -34,6 +34,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const { id, name, email, phone } = customer;
   const startOfToday = zonedToInstant(todayIn(timeZone, now), 0, timeZone);
   const { upcoming, past } = splitVisits(appointments, startOfToday);
+  const toCome = upcoming.filter(({ startsAt }) => Date.parse(startsAt) > now).length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -56,7 +57,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <CustomerActions customer={customer} />
+            <CustomerActions customer={customer} toCome={toCome} />
             <NewAppointmentButton prefill={{ customer: { id, name, email, phone } }}>
               Book {name.split(" ")[0]}
             </NewAppointmentButton>

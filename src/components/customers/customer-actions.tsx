@@ -9,9 +9,22 @@ import { Button } from "@/components/ui/button";
 import { deleteCustomer } from "@/features/customers/actions";
 import type { Customer } from "@/types";
 
-export function CustomerActions({ customer }: { customer: Customer }) {
+export function CustomerActions({
+  customer,
+  toCome,
+}: {
+  customer: Customer;
+  /** How many visits they still have ahead of them. */
+  toCome: number;
+}) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const alsoGone =
+    toCome === 0
+      ? ""
+      : toCome === 1
+        ? " The visit they still have coming up goes too, and they aren't told."
+        : ` The ${toCome} visits they still have coming up go too, and they aren't told.`;
 
   return (
     <>
@@ -28,7 +41,7 @@ export function CustomerActions({ customer }: { customer: Customer }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${customer.name}?`}
-        description="This also deletes every appointment they've had, and takes what they paid out of your reports. It can't be undone."
+        description={`This also deletes every appointment they've had, and takes what they paid out of your reports.${alsoGone} It can't be undone.`}
         confirmLabel="Delete customer"
         onConfirm={() => deleteCustomer(customer.id)}
       />
