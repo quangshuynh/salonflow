@@ -2,8 +2,10 @@ import { randomBytes } from "node:crypto";
 
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { STAFF_TIME_PROBLEMS } from "@/features/scheduling/types";
+import { seenAs } from "@/features/appointments/helpers";
+import { STAFF_TIME_PROBLEMS, type StaffTimeProblem } from "@/features/scheduling/types";
 import { addDays, todayIn } from "@/lib/time";
+import type { AppointmentStatus } from "@/types";
 
 import { everyOwner, readAll, stranger, type Owner, type Row } from "./salons";
 
@@ -56,6 +58,14 @@ afterEach(() => {
 });
 
 const newToken = () => randomBytes(32).toString("base64url");
+/** Changes an appointment as it stands. */
+const change = async (id: string, status: AppointmentStatus, accepted?: StaffTimeProblem[]) =>
+  appointmentActions.updateAppointmentStatus({
+    appointmentId: id,
+    status,
+    seen: seenAs((await appointments.getAppointment(id))!),
+    accepted,
+  });
 const customerCalled = async (owner: Owner, name: string) => {
   const { data } = await owner.client.from("customers").select("id").eq("name", name).single();
   return data!.id as string;
@@ -68,7 +78,10 @@ describe("searching", () => {
     const contact = { name, email: "zoe+vip@example.com", phone: "(555) 010-8888" };
     expect(await customerActions.createCustomer(contact)).toEqual({});
     try {
-      for (const text of ['"Zee"', "o'dell,", "(50%", "%", "_", "f_\\s", "zoe+vip@", "(555) 010-8888"]) {
+      const inWords = ['"Zee"', "o'dell,", "(50%", "%", "_", "f_\\s", "zoe+vip@"];
+      // However the number was written down, or is read out over the phone.
+      const inDigits = ["(555) 010-8888", "5550108888", "555.010.8888", "010 88 88"];
+      for (const text of [...inWords, ...inDigits]) {
         const { customers: found, total } = await customers.searchCustomers({ text });
         expect(found.map((customer) => customer.name), text).toEqual([name]);
         expect(total).toBe(1);
@@ -92,6 +105,30 @@ describe("searching", () => {
       await customerCalled(harbor, "Percy O'Neill")
     );
     expect(past.total + upcoming.total).toBe(all.length);
+  });
+
+  it("answers with the last page when asked for one past the end", async () => {
+    become(harbor);
+    const search = { when: "past", status: null, staffId: null, text: "" } as const;
+    const [first, list] = await Promise.all([
+      appointments.searchAppointments({ ...search, page: 1 }),
+      appointments.searchAppointments({ ...search, page: 9999 }),
+    ]);
+    expect(first.total).toBeGreaterThan(first.pageSize);
+    expect(list).toMatchObject({
+      total: first.total,
+      page: Math.ceil(first.total / first.pageSize),
+    });
+    expect(list.appointments).toHaveLength(first.total - (list.page - 1) * list.pageSize);
+
+    const everyone = await customers.searchCustomers({ text: "", page: 9999 });
+    expect(everyone.customers.length).toBeGreaterThan(0);
+    expect(everyone.page).toBe(Math.ceil(everyone.total / everyone.pageSize));
+    expect(await customers.searchCustomers({ text: "nobody by this name", page: 9 })).toMatchObject({
+      customers: [],
+      total: 0,
+      page: 1,
+    });
   });
 });
 
@@ -169,6 +206,18 @@ describe("another salon's records, by their real ids", () => {
     });
   });
 
+  /** One of theirs exactly as it is, so that being out of date can't be what stops it. */
+  const openVisit = () => {
+    const open = before.appointments.find(({ status }) => status === "confirmed")!;
+    return {
+      appointmentId: open.id!,
+      seen: {
+        status: "confirmed" as const,
+        startsAt: open.starts_at as string,
+        staffId: open.staff_id as string,
+      },
+    };
+  };
   const contact = { name: "Taken over", email: "taken@example.com", phone: "(555) 010-0000" };
   const service = {
     name: "Taken over",
@@ -185,18 +234,16 @@ describe("another salon's records, by their real ids", () => {
     "renaming a customer": () => customerActions.updateCustomer(theirs("customers"), contact),
     "deleting a customer": () => customerActions.deleteCustomer(theirs("customers")),
     "changing an appointment's status": () => {
-      const open = before.appointments.find(({ status }) => status === "confirmed")!;
-      return appointmentActions.updateAppointmentStatus(open.id!, "cancelled");
+      const { appointmentId, seen } = openVisit();
+      return appointmentActions.updateAppointmentStatus({ appointmentId, seen, status: "cancelled" });
     },
     "moving an appointment": async () => {
-      const open = before.appointments.find(({ status }) => status === "confirmed")!;
       const [me] = await getStaff();
       return appointmentActions.moveAppointment({
-        appointmentId: open.id!,
+        ...openVisit(),
         staffId: me.id,
         date: addDays(todayIn("America/New_York", Date.now()), 2),
         time: "11:00",
-        seenStartsAt: open.starts_at as string,
         accepted: [...STAFF_TIME_PROBLEMS],
       });
     },
@@ -300,15 +347,14 @@ describe("a booking, from the public page to the salon's reports", () => {
       ({ customer }) => customer.email === email
     );
     expect(waiting).toHaveLength(1);
-    const [{ id, customerId, customerNote }] = waiting;
+    const [{ id, customerId, customerNote, isFirstVisit }] = waiting;
     expect(customerNote).toBe("Short at the sides");
+    expect(isFirstVisit).toBe(true);
     const reported = await getReport(7);
-    expect(await appointmentActions.updateAppointmentStatus(id, "confirmed")).toEqual({});
+    expect(await change(id, "confirmed")).toEqual({ appointmentId: id });
 
     // Too early to call it done, and the customer can see it's on.
-    expect((await appointmentActions.updateAppointmentStatus(id, "completed")).error).toMatch(
-      /too early/
-    );
+    expect((await change(id, "completed")).error).toMatch(/too early/);
     become(null);
     expect((await booking.getBooking(token))?.status).toBe("confirmed");
 
@@ -326,11 +372,11 @@ describe("a booking, from the public page to the salon's reports", () => {
         staffId: current.staffId,
         date: today,
         time: "08:00",
-        seenStartsAt: current.startsAt,
+        seen: seenAs(current),
         accepted: [...STAFF_TIME_PROBLEMS],
       })
     ).toEqual({ appointmentId: id });
-    expect(await appointmentActions.updateAppointmentStatus(id, "completed")).toEqual({});
+    expect(await change(id, "completed")).toEqual({ appointmentId: id });
 
     const events = await appointments.getAppointmentHistory(id);
     expect(events.map(({ kind, actor, toStatus }) => [kind, actor, toStatus])).toEqual([
@@ -346,6 +392,15 @@ describe("a booking, from the public page to the salon's reports", () => {
     });
     const after = await getReport(7);
     expect(after.totals.revenue - reported.totals.revenue).toBeCloseTo(fade.price);
+
+    // The next time, the salon knows them.
+    become(null);
+    expect(await bookingActions.createBooking({ ...request, token: newToken() })).toEqual({ ok: true });
+    become(northside);
+    const again = (await appointments.getOpenRequests()).filter(
+      ({ customer }) => customer.email === email
+    );
+    expect(again.map((item) => [item.customerId, item.isFirstVisit])).toEqual([[customerId, false]]);
 
     // The link still opens, and has nothing left to change.
     become(null);
@@ -392,6 +447,82 @@ describe("a booking, from the public page to the salon's reports", () => {
       .from("customers")
       .delete()
       .or(`email.eq.${email},email.like.rush.%@example.com`);
+  });
+});
+
+describe("a visit that runs on past midnight", () => {
+  const name = "Nell Night";
+  afterEach(async () => {
+    await harbor.client.from("customers").delete().eq("name", name);
+  });
+
+  it("is on the calendar of both days, and among the visits of the first", async () => {
+    become(harbor);
+    const [[person], [cut]] = await Promise.all([getStaff(), getServices()]);
+    const date = addDays(todayIn("America/New_York", Date.now()), 3);
+    const { appointmentId } = await appointmentActions.createAppointment({
+      customerId: "",
+      newCustomer: { name, email: "", phone: "" },
+      serviceId: cut.id,
+      staffId: person.id,
+      date,
+      time: "23:45",
+      accepted: ["closed", "outside-hours", "break", "time-off"],
+    });
+    expect(cut.durationMin).toBeGreaterThan(15);
+
+    const theirs = async (day: string) => {
+      const { days } = await appointments.getCalendar({ date: day, view: "day", staffId: null });
+      return days[0].columns
+        .flatMap(({ placed }) => placed)
+        .filter(({ appointment }) => appointment.id === appointmentId)
+        .map(({ startsMin, endsMin }) => [startsMin, endsMin]);
+    };
+    const nextDay = addDays(date, 1);
+    expect(await theirs(date)).toEqual([[23 * 60 + 45, 24 * 60]]);
+    expect(await theirs(nextDay)).toEqual([[0, cut.durationMin - 15]]);
+    const listed = await Promise.all([date, nextDay].map(appointments.getAppointmentsOn));
+    expect(listed.map((list) => list.some(({ id }) => id === appointmentId))).toEqual([true, false]);
+  });
+});
+
+describe("a time that was given to somebody else", () => {
+  const FIRST = "Fay Early";
+  const SECOND = "Sol Later";
+  afterEach(async () => {
+    await harbor.client.from("customers").delete().in("name", [FIRST, SECOND]);
+  });
+
+  it("goes back to who had it only over the other one, and only on purpose", async () => {
+    become(harbor);
+    const [[person], [cut]] = await Promise.all([getStaff(), getServices()]);
+    const book = async (name: string) => {
+      const { appointmentId } = await appointmentActions.createAppointment({
+        customerId: "",
+        newCustomer: { name, email: `${name.split(" ")[0]}@example.com`, phone: "(555) 010-9090" },
+        serviceId: cut.id,
+        staffId: person.id,
+        // Before anybody is in, so that only these two can be in the way.
+        date: addDays(todayIn("America/New_York", Date.now()), 2),
+        time: "05:00",
+        accepted: ["closed", "outside-hours", "break", "time-off"],
+      });
+      return appointmentId!;
+    };
+    const first = await book(FIRST);
+    expect(await change(first, "cancelled")).toEqual({ appointmentId: first });
+    await book(SECOND);
+
+    expect((await change(first, "confirmed")).warning).toMatchObject({
+      problems: ["busy"],
+      message: expect.stringContaining(SECOND),
+    });
+    expect((await appointments.getAppointment(first))?.status).toBe("cancelled");
+    expect(await change(first, "confirmed", ["busy"])).toEqual({ appointmentId: first });
+    expect(await appointments.getAppointment(first)).toMatchObject({
+      status: "confirmed",
+      overlapAllowed: true,
+    });
   });
 });
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { APPOINTMENT_STATUSES } from "@/features/appointments/constants";
 import { STAFF_TIME_PROBLEMS } from "@/features/scheduling/types";
 import { isLocalDate } from "@/lib/time";
 import { customerSchema } from "@/lib/validations/customer";
@@ -18,6 +19,13 @@ const time = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time");
 /** Problems with the time that whoever is booking has been told about. */
 const accepted = z.array(z.enum(STAFF_TIME_PROBLEMS)).optional();
+const status = z.enum(APPOINTMENT_STATUSES);
+/** The appointment as it was on their screen, in case it has changed since. */
+const seen = z.object({
+  status,
+  startsAt: z.iso.datetime({ offset: true }),
+  staffId: z.string().min(1),
+});
 
 export const appointmentSchema = z
   .object({
@@ -45,12 +53,20 @@ export const moveSchema = z.object({
   staffId,
   date,
   time,
-  /** Where it was when the form was opened, in case it has moved since. */
-  seenStartsAt: z.iso.datetime({ offset: true }),
+  seen,
   accepted,
 });
 
 export type MoveValues = z.infer<typeof moveSchema>;
+
+export const statusChangeSchema = z.object({
+  appointmentId: z.string().min(1),
+  status,
+  seen,
+  accepted,
+});
+
+export type StatusChange = z.infer<typeof statusChangeSchema>;
 
 export const staffNoteSchema = z
   .string()

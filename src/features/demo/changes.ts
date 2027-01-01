@@ -54,6 +54,8 @@ const changeSchema = z.discriminatedUnion("type", [
     by: actor,
     from: status,
     to: status,
+    /** Put back over whoever has the time by now. */
+    overlap: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("move"),
@@ -136,7 +138,11 @@ export function applyChanges(
     const current = appointments.get(change.id);
     if (!current) continue;
     if (change.type === "status") {
-      appointments.set(change.id, { ...current, status: change.to });
+      appointments.set(change.id, {
+        ...current,
+        status: change.to,
+        overlapAllowed: change.overlap ?? current.overlapAllowed,
+      });
     } else if (change.type === "note") {
       appointments.set(change.id, { ...current, staffNote: change.text || null });
     } else if (salon.team.some((member) => member.id === change.staff)) {

@@ -4,12 +4,13 @@ import { isOpenStatus, LONGEST_VISIT_MS } from "@/features/appointments/constant
 import { getAppointmentsBetween } from "@/features/appointments/queries";
 import { findAvailability, staffTimeProblems } from "@/features/scheduling/availability";
 import { getSalonSchedule } from "@/features/scheduling/queries";
-import type {
-  Interval,
-  ServiceTiming,
-  Slot,
-  StaffSchedule,
-  StaffTimeProblem,
+import {
+  STAFF_TIME_PROBLEMS,
+  type Interval,
+  type ServiceTiming,
+  type Slot,
+  type StaffSchedule,
+  type StaffTimeProblem,
 } from "@/features/scheduling/types";
 import { getBusinessSettings, getNow } from "@/features/settings/queries";
 import { formatDay, formatTimeRange } from "@/lib/format";
@@ -71,16 +72,21 @@ export async function findTimeWarning({
   service,
   startsAt,
   moving,
+  about = STAFF_TIME_PROBLEMS,
 }: {
   member: StaffMember;
   service: ServiceTiming;
   startsAt: number;
   moving?: string;
+  /** Only what matters to whoever is asking. */
+  about?: readonly StaffTimeProblem[];
 }): Promise<TimeWarning | null> {
   const { settings, closures, scheduleOf } = await loadTeam(startsAt, startsAt, moving);
   const { timeZone } = settings;
   const staff = scheduleOf(member.id);
-  const problems = staffTimeProblems({ staff, closures, service, startsAt, timeZone });
+  const problems = staffTimeProblems({ staff, closures, service, startsAt, timeZone }).filter(
+    (problem) => about.includes(problem)
+  );
   if (problems.length === 0) return null;
 
   const from = startsAt - service.bufferBeforeMin * MINUTE_MS;

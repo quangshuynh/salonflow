@@ -107,6 +107,24 @@ describe("a visitor's changes", () => {
     expect(others(after.appointments)).toEqual(others(salon.appointments));
   });
 
+  it("remembers that a visit was put back over somebody else's on purpose", () => {
+    const back = {
+      type: "status" as const,
+      when: NOW + 1,
+      id: BOOKED.id,
+      by: "staff" as const,
+      from: "no-show" as const,
+      to: "confirmed" as const,
+    };
+    const allowed = (change: DemoChange) =>
+      applyChanges(salon, changes({ ...BOOKED, overlap: false }, change), NOW + 2).appointments.find(
+        ({ id }) => id === BOOKED.id
+      )!.overlapAllowed;
+    expect(allowed({ ...back, overlap: true })).toBe(true);
+    expect(allowed(back)).toBe(false);
+  });
+
+
   it("keeps a decision the visitor made, whatever would have happened next", () => {
     const cancelled = changes({
       type: "status",

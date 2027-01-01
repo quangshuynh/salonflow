@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AppointmentJoinedRow } from "@/lib/db/mappers";
 import { recordingClient, rows, type Answer } from "@/test/recording-client";
 import { appointmentRow, businessRow, customerRow, IDS, serviceRow, staffRow } from "@/test/rows";
+import type { AppointmentStatus } from "@/types";
 
 /**
  * How the appointment data path interprets the database's answers. That RLS
@@ -415,6 +417,12 @@ describe("booking at an awkward time", () => {
     expect(result.warning?.message).toMatch(/just booked/);
   });
 
+  it("then books over them, though nothing was in the way when it looked", async () => {
+    const { written } = connect({ appointments: [NONE, SAVED] });
+    const result = await createAppointment({ ...BOOKING, accepted: ["busy"] });
+    expect(result).toEqual({ appointmentId: IDS.appointment });
+    expect(written("appointments", "insert")[0].overlap_allowed).toBe(true);
+  });
 
   it("goes by the time a visit was given around it, not what its service gets now", async () => {
     const cleanUp = appointmentRow({
@@ -641,8 +649,11 @@ describe("moveAppointment", () => {
     staffId: IDS.staff,
     date: "2026-06-19",
     time: "14:00",
-    seenStartsAt: current.starts_at,
+    seen: { status: current.status, startsAt: current.starts_at, staffId: IDS.staff },
   };
+  const OTHER = "d2222222-2222-4222-8222-222222222222";
+  const team = (details = {}) =>
+    rows([staffRow(), staffRow({ id: OTHER, name: "Stylist B", ...details })]);
   const FOUND: Answer = { data: current, error: null };
 
   it("moves it, keeping its length and guarding against a change in between", async () => {
@@ -672,17 +683,51 @@ describe("moveAppointment", () => {
     expect(written("appointments", "update")).toHaveLength(1);
   });
 
-  it("stops when the customer moved it first", async () => {
-    const { written } = connect({
-      appointments: { data: appointmentRow({ starts_at: "2026-06-20T17:00:00+00:00" }), error: null },
-    });
-    expect((await moveAppointment(move)).error).toMatch(/refresh/i);
-    expect(written("appointments", "update")).toHaveLength(0);
+  it("stops when somebody else changed it first, and shows how it stands now", async () => {
+    for (const meanwhile of [
+      { starts_at: "2026-06-20T17:00:00+00:00" },
+      { staff_id: OTHER },
+      { status: "cancelled" as const },
+    ]) {
+      const { written } = connect({
+        staff: team(),
+        appointments: { data: appointmentRow(meanwhile), error: null },
+      });
+      const result = await moveAppointment(move);
+      expect(result).toMatchObject({ changed: true, error: expect.stringMatching(/has changed/) });
+      expect(written("appointments", "update")).toHaveLength(0);
+      expect(revalidate).toHaveBeenCalledWith("/calendar");
+    }
   });
 
   it("leaves finished appointments where they were", async () => {
     connect({ appointments: { data: appointmentRow({ status: "completed" }), error: null } });
-    expect((await moveAppointment(move)).error).toMatch(/completed/i);
+    const seen = { ...move.seen, status: "completed" as const };
+    expect((await moveAppointment({ ...move, seen })).error).toMatch(/completed/i);
+  });
+
+  it("keeps to the time it was given around it, not what its service gets now", async () => {
+    const own = appointmentRow({ buffer_before_min: 15 });
+    const before = appointmentRow({
+      id: "a2222222-2222-4222-8222-222222222222",
+      starts_at: "2026-06-19T20:15:00+00:00",
+      ends_at: "2026-06-19T21:00:00+00:00",
+      customer: customerRow({ name: "Bea Brown" }),
+    });
+    connect({ appointments: [{ data: own, error: null }, rows([before]), SAVED] });
+    expect((await moveAppointment(move)).warning?.problems).toEqual(["busy"]);
+  });
+
+
+
+  it("is content when it is already there, as after an answer that got lost", async () => {
+    const there = appointmentRow({
+      starts_at: "2026-06-19T21:00:00+00:00",
+      ends_at: "2026-06-19T21:45:00+00:00",
+    });
+    const { written } = connect({ appointments: { data: there, error: null } });
+    expect(await moveAppointment(move)).toEqual({ appointmentId: IDS.appointment });
+    expect(written("appointments", "update")).toHaveLength(0);
   });
 
   it("does nothing when nothing would change", async () => {
@@ -701,37 +746,84 @@ describe("moveAppointment", () => {
 // ── Status updates ──────────────────────────────────────────────────────
 
 describe("updateAppointmentStatus", () => {
-  const today = { status: "confirmed", starts_at: "2026-06-16T17:00:00+00:00" };
-  const CURRENT: Answer = { data: today, error: null };
+  /** This morning, so it can have an outcome. */
+  const today = (details: Partial<AppointmentJoinedRow> = {}): Answer => ({
+    data: appointmentRow({
+      starts_at: "2026-06-16T17:00:00+00:00",
+      ends_at: "2026-06-16T17:45:00+00:00",
+      ...details,
+    }),
+    error: null,
+  });
+  const change = (status: AppointmentStatus, seen: Partial<AppointmentJoinedRow> = {}) => {
+    const row = today(seen).data as AppointmentJoinedRow;
+    return {
+      appointmentId: IDS.appointment,
+      status,
+      seen: { status: row.status, startsAt: row.starts_at, staffId: row.staff_id },
+    };
+  };
+  const DONE = { appointmentId: IDS.appointment };
 
-  it("only applies the transition to the status it was validated against", async () => {
-    const { calls } = connect({ appointments: [CURRENT, SAVED] });
+  it("only applies the transition to the appointment it was validated against", async () => {
+    const { calls, written } = connect({ appointments: [today(), SAVED] });
 
-    expect(await updateAppointmentStatus(IDS.appointment, "completed")).toEqual({});
+    expect(await updateAppointmentStatus(change("completed"))).toEqual(DONE);
 
+    expect(written("appointments", "update")).toEqual([{ status: "completed" }]);
     const updateFilters = calls
       .slice(calls.findIndex((c) => c.method === "update"))
       .filter((c) => c.method === "eq")
       .map((c) => c.args);
     expect(updateFilters).toContainEqual(["id", IDS.appointment]);
     expect(updateFilters).toContainEqual(["status", "confirmed"]);
+    expect(updateFilters).toContainEqual(["starts_at", "2026-06-16T17:00:00+00:00"]);
+    expect(updateFilters).toContainEqual(["staff_id", IDS.staff]);
   });
 
   it("does not report success when a concurrent change wins the race", async () => {
     // Validated as confirmed, but another request cancelled it before this
     // update ran: the guarded update touches nothing.
-    connect({ appointments: [CURRENT, { data: null, error: null }] });
+    connect({ appointments: [today(), { data: null, error: null }] });
 
-    const result = await updateAppointmentStatus(IDS.appointment, "completed");
+    const result = await updateAppointmentStatus(change("completed"));
 
-    expect(result.error).toMatch(/refresh/i);
-    expect(revalidate).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ changed: true, error: expect.stringMatching(/has changed/) });
+    // The page behind it is out of date, so the answer brings a new one.
+    expect(revalidate).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("doesn't bring back a request that was withdrawn while it was being answered", async () => {
+    // Confirming is also how a cancelled appointment is put back, so going by
+    // the status alone would do just that.
+    const { written } = connect({ appointments: [today({ status: "cancelled" }), SAVED] });
+    const result = await updateAppointmentStatus(change("confirmed", { status: "pending" }));
+    expect(result.changed).toBe(true);
+    expect(written("appointments", "update")).toHaveLength(0);
+  });
+
+  it("doesn't call off a visit that has moved since it was looked at", async () => {
+    for (const meanwhile of [
+      { starts_at: "2026-06-18T17:00:00+00:00" },
+      { staff_id: "d2222222-2222-4222-8222-222222222222" },
+    ]) {
+      const { written } = connect({ appointments: [today(meanwhile), SAVED] });
+      const result = await updateAppointmentStatus(change("cancelled"));
+      expect(result.changed).toBe(true);
+      expect(written("appointments", "update")).toHaveLength(0);
+    }
+  });
+
+  it("is content when it already is what was asked for", async () => {
+    const { written } = connect({ appointments: today() });
+    expect(await updateAppointmentStatus(change("confirmed", { status: "pending" }))).toEqual(DONE);
+    expect(written("appointments", "update")).toHaveLength(0);
   });
 
   it("hides database errors behind an actionable message", async () => {
     connect({
       appointments: [
-        CURRENT,
+        today(),
         {
           data: null,
           error: { code: "XX000", message: 'relation "appointments" internal failure' },
@@ -739,48 +831,93 @@ describe("updateAppointmentStatus", () => {
       ],
     });
 
-    const result = await updateAppointmentStatus(IDS.appointment, "completed");
+    const result = await updateAppointmentStatus(change("completed"));
 
     expect(result.error).toMatch(/try again/i);
-    expect(result.error).not.toMatch(/relation|internal/);
-    expect(revalidate).not.toHaveBeenCalled();
+    expect(result.error).not.toMatch(/relation|appointments"/);
   });
 
   it("rejects a malformed appointment id before opening a connection", async () => {
-    const result = await updateAppointmentStatus("apt_1", "completed");
+    const result = await updateAppointmentStatus({
+      ...change("completed"),
+      appointmentId: "apt_1",
+    });
 
     expect(result.error).toBe("Invalid status update.");
     expect(supabase).not.toHaveBeenCalled();
   });
 
   it("won't complete or miss an appointment that isn't until another day", async () => {
-    const later = { status: "confirmed", starts_at: "2026-06-18T17:00:00+00:00" };
+    const later = { starts_at: "2026-06-18T17:00:00+00:00" };
     for (const status of ["completed", "no-show"] as const) {
-      const { written } = connect({ appointments: [{ data: later, error: null }, SAVED] });
-      expect((await updateAppointmentStatus(IDS.appointment, status)).error).toMatch(
+      const { written } = connect({ appointments: [today(later), SAVED] });
+      expect((await updateAppointmentStatus(change(status, later))).error).toMatch(
         /Thursday, June 18/
       );
       expect(written("appointments", "update")).toHaveLength(0);
     }
   });
 
-  it("puts right a status that was set by mistake", async () => {
-    const { written } = connect({
-      appointments: [{ data: { ...today, status: "no-show" }, error: null }, SAVED],
-    });
-    expect(await updateAppointmentStatus(IDS.appointment, "confirmed")).toEqual({});
-    expect(written("appointments", "update")).toEqual([{ status: "confirmed" }]);
-  });
+  describe("putting right one that was set by mistake", () => {
+    const missed = { status: "no-show" as const };
+    const since = rows([
+      appointmentRow({
+        id: "a2222222-2222-4222-8222-222222222222",
+        starts_at: "2026-06-16T17:30:00+00:00",
+        ends_at: "2026-06-16T18:15:00+00:00",
+        customer: customerRow({ name: "Bea Brown" }),
+      }),
+    ]);
 
-  it("explains why a cancelled appointment can't come back to a time since taken", async () => {
-    connect({
-      appointments: [
-        { data: { ...today, status: "cancelled" }, error: null },
-        { data: null, error: { code: "23P01", message: "appointment_overlap" } },
-      ],
+    it("puts it back", async () => {
+      const { written } = connect({ appointments: [today(missed), NONE, SAVED] });
+      expect(await updateAppointmentStatus(change("confirmed", missed))).toEqual(DONE);
+      expect(written("appointments", "update")).toEqual([
+        { status: "confirmed", overlap_allowed: false },
+      ]);
     });
-    const result = await updateAppointmentStatus(IDS.appointment, "confirmed");
-    expect(result.error).toMatch(/someone else is booked/i);
+
+    it("says who has the time by now, and leaves it to the salon", async () => {
+      const { written } = connect({ appointments: [today(missed), since] });
+      const result = await updateAppointmentStatus(change("confirmed", missed));
+      expect(result.warning).toEqual({
+        problems: ["busy"],
+        message: "Stylist A already has Bea Brown, 10:30 – 11:15 AM.",
+      });
+      expect(written("appointments", "update")).toHaveLength(0);
+
+      const again = connect({ appointments: [today(missed), since, SAVED] });
+      const accepted = ["busy" as const];
+      expect(await updateAppointmentStatus({ ...change("confirmed", missed), accepted })).toEqual(
+        DONE
+      );
+      expect(again.written("appointments", "update")).toEqual([
+        { status: "confirmed", overlap_allowed: true },
+      ]);
+    });
+
+    it("doesn't mind that it was outside working hours", async () => {
+      const early = {
+        ...missed,
+        starts_at: "2026-06-16T13:00:00+00:00",
+        ends_at: "2026-06-16T13:45:00+00:00",
+      };
+      connect({ appointments: [today(early), NONE, SAVED] });
+      expect(await updateAppointmentStatus(change("confirmed", early))).toEqual(DONE);
+    });
+
+    it("asks when someone else took the time a moment ago", async () => {
+      connect({
+        appointments: [
+          today(missed),
+          NONE,
+          { data: null, error: { code: "23P01", message: "appointment_overlap" } },
+        ],
+      });
+      const result = await updateAppointmentStatus(change("confirmed", missed));
+      expect(result.warning?.problems).toEqual(["busy"]);
+      expect(result.warning?.message).toMatch(/just booked/);
+    });
   });
 });
 

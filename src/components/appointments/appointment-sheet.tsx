@@ -7,6 +7,7 @@ import { CalendarClock, Mail, Phone, RotateCcw } from "lucide-react";
 import { HistoryList } from "@/components/appointments/history-list";
 import { MoveForm } from "@/components/appointments/move-form";
 import { StatusBadge } from "@/components/appointments/status";
+import { TimeWarningNotice } from "@/components/appointments/time-warning";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormError } from "@/components/shared/form-error";
 import { FormField } from "@/components/shared/form-field";
@@ -28,8 +29,11 @@ import {
   type ActionResult,
   type AppointmentDetails,
 } from "@/features/appointments/actions";
+import type { TimeWarning } from "@/features/appointments/conflicts";
 import { isOpenStatus } from "@/features/appointments/constants";
+import { seenAs } from "@/features/appointments/helpers";
 import type { BookingOptions } from "@/features/appointments/options";
+import type { StaffTimeProblem } from "@/features/scheduling/types";
 import { attempt } from "@/lib/attempt";
 import {
   formatDay,
@@ -88,6 +92,7 @@ function Appointment({
 } & Pick<AppointmentSheetProps, "options" | "onMoved">) {
   const [details, setDetails] = useState<Partial<AppointmentDetails> & ActionResult>({});
   const [moving, setMoving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const result = await attempt(loadAppointment(id));
@@ -143,6 +148,11 @@ function Appointment({
             appointment={appointment}
             options={options}
             onCancel={() => setMoving(false)}
+            onChanged={(message) => {
+              setMoving(false);
+              setProblem(message);
+              void load();
+            }}
             onMoved={(to) => {
               setMoving(false);
               void load();
@@ -160,11 +170,16 @@ function Appointment({
       <Actions
         appointment={appointment}
         statusRef={status}
+        problem={problem}
+        onProblem={setProblem}
         onAnswer={async (accepted) => {
           await load();
           if (accepted) setChanges((count) => count + 1);
         }}
-        onMove={() => setMoving(true)}
+        onMove={() => {
+          setProblem(null);
+          setMoving(true);
+        }}
       />
       <Notes key={appointment.staffNote} appointment={appointment} onSaved={load} />
       <section aria-labelledby="appointment-history" className="flex flex-col gap-3 border-t p-4">
@@ -297,11 +312,16 @@ function nextSteps(
 function Actions({
   appointment,
   statusRef,
+  problem,
+  onProblem,
   onAnswer,
   onMove,
 }: {
   appointment: AppointmentWithRelations;
   statusRef: React.RefObject<HTMLParagraphElement | null>;
+  /** Why the last thing asked of it didn't happen. */
+  problem: string | null;
+  onProblem: (message: string | null) => void;
   /** The change was made, or refused because it has moved on meanwhile. */
   onAnswer: (accepted: boolean) => Promise<void>;
   onMove: () => void;
@@ -309,7 +329,7 @@ function Actions({
   const timeZone = useTimeZone();
   const now = useNow();
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<{ message: string } | null>(null);
+  const [warning, setWarning] = useState<TimeWarning | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
   const { status, customer } = appointment;
@@ -321,18 +341,37 @@ function Actions({
   };
   const ending = status === "pending" ? "Decline" : "Cancel appointment";
 
-  function apply(next: AppointmentStatus) {
-    setError(null);
+  const change = (next: AppointmentStatus, accepted?: StaffTimeProblem[]) =>
+    updateAppointmentStatus({
+      appointmentId: appointment.id,
+      status: next,
+      seen: seenAs(appointment),
+      accepted,
+    });
+
+  function apply(next: AppointmentStatus, accepted?: StaffTimeProblem[]) {
+    onProblem(null);
     startTransition(async () => {
-      const result = await attempt(updateAppointmentStatus(appointment.id, next));
-      if (result.error) setError({ message: result.error });
+      const result = await attempt(change(next, accepted));
+      setWarning(result.warning ?? null);
+      if (result.warning) return;
+      if (result.error) onProblem(result.error);
       await onAnswer(!result.error);
     });
   }
 
   return (
     <div className="flex flex-col gap-3 border-t p-4" aria-busy={pending}>
-      <FormError error={error} />
+      <FormError error={problem ? { message: problem } : null} />
+      {warning && (
+        <TimeWarningNotice
+          warning={warning}
+          advice="Put this one back as well if there is room for both."
+          confirmLabel="Put back anyway"
+          pending={pending}
+          onConfirm={() => apply("confirmed", warning.problems)}
+        />
+      )}
       <div className="flex flex-wrap gap-2">
         {nextSteps(status, when).map((step) => (
           <Button
@@ -365,9 +404,12 @@ function Actions({
         dismissLabel="Keep it"
         focusAfter={statusRef}
         onConfirm={async () => {
-          const result = await updateAppointmentStatus(appointment.id, "cancelled");
+          const result = await change("cancelled");
           await onAnswer(!result.error);
-          return result;
+          if (!result.changed) return result;
+          // What this was asking about is no longer so; the panel shows what is.
+          onProblem(result.error ?? null);
+          return {};
         }}
       />
     </div>

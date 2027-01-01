@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { STAFF_TIME_PROBLEMS } from "@/features/scheduling/types";
+import { STAFF_TIME_PROBLEMS, type StaffTimeProblem } from "@/features/scheduling/types";
+import type { AppointmentStatus } from "@/types";
 
 /** The salon's own actions in the demo, where changes stay in one browser. */
 
@@ -60,6 +61,13 @@ async function book(details: Partial<typeof BOOKING> = {}): Promise<string> {
   return result.appointmentId!;
 }
 
+/** Changes an appointment as it stands. */
+async function change(id: string, status: AppointmentStatus, accepted?: StaffTimeProblem[]) {
+  const { status: from, startsAt, staffId } = (await getAppointment(id))!;
+  const seen = { status: from, startsAt, staffId };
+  return updateAppointmentStatus({ appointmentId: id, status, seen, accepted });
+}
+
 describe("the salon's own actions in the demo", () => {
   it("books somebody new, who then has a customer record", async () => {
     const id = await book();
@@ -81,7 +89,7 @@ describe("the salon's own actions in the demo", () => {
   it("carries a visit through to the customer's record and the report", async () => {
     const before = await getReport(7);
     const id = await book({ date: "2026-06-16", time: "11:00" });
-    expect(await updateAppointmentStatus(id, "completed")).toEqual({});
+    expect(await change(id, "completed")).toEqual({ appointmentId: id });
 
     const { price } = (await getAppointment(id))!;
     const after = await getReport(7);
@@ -98,11 +106,11 @@ describe("the salon's own actions in the demo", () => {
       staffId: "stf-1",
       date: "2026-06-25",
       time: "15:00",
-      seenStartsAt: "2026-06-24T17:07:00.000Z",
+      seen: { status: "confirmed", startsAt: "2026-06-24T17:07:00.000Z", staffId: "stf-1" },
       accepted: ANYWAY,
     });
     expect(moved).toEqual({ appointmentId: id });
-    expect(await updateAppointmentStatus(id, "cancelled")).toEqual({});
+    expect(await change(id, "cancelled")).toEqual({ appointmentId: id });
     expect((await getAppointmentHistory(id)).map(({ kind, actor }) => [kind, actor])).toEqual([
       ["booked", "staff"],
       ["moved", "staff"],
@@ -115,20 +123,37 @@ describe("the salon's own actions in the demo", () => {
     vi.setSystemTime(NOW + 86_400_000);
     const [request] = await getOpenRequests();
     expect(request.source).toBe("online");
-    expect(await updateAppointmentStatus(request.id, "confirmed")).toEqual({});
+    expect(await change(request.id, "confirmed")).toEqual({ appointmentId: request.id });
     expect((await getOpenRequests()).map(({ id }) => id)).not.toContain(request.id);
   });
 
   it("applies the same rules as a real salon", async () => {
     const id = await book();
-    expect((await updateAppointmentStatus(id, "completed")).error).toMatch(/Wednesday, June 24/);
-    expect((await updateAppointmentStatus(id, "pending")).error).toMatch(/can't change/i);
-    expect((await updateAppointmentStatus("apt-nobody", "cancelled")).error).toBe(
+    expect((await change(id, "completed")).error).toMatch(/Wednesday, June 24/);
+    expect((await change(id, "pending")).error).toMatch(/can't change/i);
+    const seen = { status: "pending" as const, startsAt: "2026-06-24T17:07:00Z", staffId: "stf-1" };
+    const withdrawn = { appointmentId: id, status: "cancelled" as const, seen };
+    expect((await updateAppointmentStatus(withdrawn)).changed).toBe(true);
+    expect((await updateAppointmentStatus({ ...withdrawn, appointmentId: "apt-nobody" })).error).toBe(
       "Appointment not found."
     );
     const stranger = { ...BOOKING, newCustomer: null, customerId: "cus-nobody", accepted: ANYWAY };
     expect((await createAppointment(stranger)).error).toMatch(/no longer available/);
   });
+
+  it("asks before putting back a no-show whose time has been given away", async () => {
+    const id = await book({ date: "2026-06-16", time: "11:00" });
+    expect(await change(id, "no-show")).toEqual({ appointmentId: id });
+    const newCustomer = { ...BOOKING.newCustomer, name: "Bea Brown", email: "bea@example.com" };
+    await book({ date: "2026-06-16", time: "11:15", newCustomer });
+
+    expect((await change(id, "confirmed")).warning?.message).toMatch(
+      /^Mai Tran already has .*Bea Brown, 11:15 AM/
+    );
+    expect(await change(id, "confirmed", ["busy"])).toEqual({ appointmentId: id });
+    expect(await getAppointment(id)).toMatchObject({ status: "confirmed", overlapAllowed: true });
+  });
+
 
   it("remembers a note", async () => {
     const id = await book();

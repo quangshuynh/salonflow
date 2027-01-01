@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { moveAppointment } from "@/features/appointments/actions";
 import type { TimeWarning } from "@/features/appointments/conflicts";
+import { seenAs } from "@/features/appointments/helpers";
 import type { BookingOptions } from "@/features/appointments/options";
 import type { StaffTimeProblem } from "@/features/scheduling/types";
 import { attempt } from "@/lib/attempt";
@@ -24,11 +25,14 @@ export function MoveForm({
   appointment,
   options,
   onMoved,
+  onChanged,
   onCancel,
 }: {
   appointment: AppointmentWithRelations;
   options: BookingOptions;
   onMoved: (to: { date: string }) => void;
+  /** It isn't what this form is about any more. */
+  onChanged: (message: string) => void;
   onCancel: () => void;
 }) {
   const timeZone = useTimeZone();
@@ -50,7 +54,7 @@ export function MoveForm({
       staffId: appointment.staffId,
       date: current.date,
       time: minutesToClock(current.minutes),
-      seenStartsAt: appointment.startsAt,
+      seen: seenAs(appointment),
     },
   });
   const [staffId, date, time] = useWatch({ control, name: ["staffId", "date", "time"] });
@@ -68,6 +72,7 @@ export function MoveForm({
       const result = await attempt(moveAppointment({ ...values, accepted }));
       if (result.warning) return setWarning(result.warning);
       setWarning(null);
+      if (result.changed && result.error) return onChanged(result.error);
       if (result.error) return setError("root", { message: result.error });
       onMoved({ date: values.date });
     });

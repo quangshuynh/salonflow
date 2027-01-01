@@ -9,10 +9,11 @@ import { useTimeZone } from "@/components/shared/salon-clock";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { updateAppointmentStatus } from "@/features/appointments/actions";
+import { seenAs } from "@/features/appointments/helpers";
 import { attempt } from "@/lib/attempt";
 import { countOf, formatDay, formatTime } from "@/lib/format";
 import { toZoned } from "@/lib/time";
-import type { AppointmentRequest } from "@/types";
+import type { AppointmentRequest, AppointmentStatus } from "@/types";
 
 /** Bookings made online that the salon still has to say yes or no to. */
 export function RequestList({ requests }: { requests: AppointmentRequest[] }) {
@@ -65,17 +66,28 @@ function Request({
   const { date } = toZoned(Date.parse(startsAt), timeZone);
   const when = `${formatDay(date, "long")} at ${formatTime(startsAt, timeZone)}`;
 
+  /** Why it couldn't be answered, if there is still something here to answer. */
+  async function answer(status: AppointmentStatus, done: string): Promise<{ error?: string }> {
+    const { error: refused, changed } = await attempt(
+      updateAppointmentStatus({ appointmentId: id, status, seen: seenAs(request) })
+    );
+    if (refused && !changed) return { error: refused };
+    // The list has come back up to date, perhaps without this row to say so.
+    toast.add(
+      changed
+        ? { title: `${customer.name}'s request has changed in the meantime` }
+        : { title: `${done} ${customer.name}`, description: when }
+    );
+    onAnswered();
+    return {};
+  }
+
   function confirm() {
     setError(null);
     startTransition(async () => {
-      const result = await attempt(updateAppointmentStatus(id, "confirmed"));
-      if (result.error) {
-        setError({ message: result.error });
-        return;
-      }
-      toast.add({ title: `Confirmed ${customer.name}`, description: when });
-      onAnswered();
-      headingRef.current?.focus();
+      const result = await answer("confirmed", "Confirmed");
+      if (result.error) setError({ message: result.error });
+      else headingRef.current?.focus();
     });
   }
 
@@ -119,14 +131,7 @@ function Request({
         confirmLabel="Decline"
         dismissLabel="Keep it"
         focusAfter={headingRef}
-        onConfirm={async () => {
-          const result = await updateAppointmentStatus(id, "cancelled");
-          if (!result.error) {
-            toast.add({ title: `Declined ${customer.name}`, description: when });
-            onAnswered();
-          }
-          return result;
-        }}
+        onConfirm={() => answer("cancelled", "Declined")}
       />
     </li>
   );

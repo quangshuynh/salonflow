@@ -5,6 +5,22 @@ import type { Appointment, AppointmentWithRelations } from "@/types";
 
 /** Pure functions over appointments, safe to import from client components. */
 
+/** An appointment as somebody saw it when they decided what to do with it. */
+export type SeenAppointment = Pick<Appointment, "status" | "startsAt" | "staffId">;
+
+export function seenAs({ status, startsAt, staffId }: SeenAppointment): SeenAppointment {
+  return { status, startsAt, staffId };
+}
+
+/** Whether it is still what they saw. */
+export function isAsSeen(current: SeenAppointment, seen: SeenAppointment): boolean {
+  return (
+    current.status === seen.status &&
+    current.staffId === seen.staffId &&
+    Date.parse(current.startsAt) === Date.parse(seen.startsAt)
+  );
+}
+
 /** What it was booked as, which its service may have moved on from. */
 export function timingOf({
   startsAt,

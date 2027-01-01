@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { recordingClient, type Answer } from "@/test/recording-client";
+import { appointmentRow } from "@/test/rows";
 
 /**
  * RLS removes rows the caller cannot see from an UPDATE or DELETE instead of
@@ -67,6 +68,16 @@ const BOOKING_SETTINGS = {
   autoConfirm: true,
 } as const;
 const WEEK = { followsBusinessHours: true, hours: [], breaks: [] };
+const APPOINTMENT = appointmentRow({ id: ID });
+const CANCEL = {
+  appointmentId: ID,
+  status: "cancelled",
+  seen: {
+    status: APPOINTMENT.status,
+    startsAt: APPOINTMENT.starts_at,
+    staffId: APPOINTMENT.staff_id,
+  },
+} as const;
 
 /** Every mutation returns "no row touched" — the RLS-filtered case. */
 const filteredOut: Answer = { data: null, error: null };
@@ -307,19 +318,14 @@ describe("domain-specific failures", () => {
     // The status transition check reads the appointment first, under the same
     // policy as the update, so an invisible row never reaches the mutation.
     connect({ appointments: filteredOut });
-    expect((await updateAppointmentStatus(ID, "completed")).error).toBe("Appointment not found.");
+    expect((await updateAppointmentStatus(CANCEL)).error).toBe("Appointment not found.");
   });
 
   it("reports a stale view when the appointment vanishes after the pre-read", async () => {
     // The race the pre-read cannot cover: the row is visible when its status
     // is checked, then gone — a concurrent cascade delete — by the time the
     // update runs. Zero affected rows must not read as success.
-    connect({
-      appointments: [
-        { data: { status: "confirmed", starts_at: "2026-01-05T17:00:00+00:00" }, error: null },
-        filteredOut,
-      ],
-    });
-    expect((await updateAppointmentStatus(ID, "cancelled")).error).toMatch(/changed or removed/);
+    connect({ appointments: [{ data: APPOINTMENT, error: null }, filteredOut] });
+    expect((await updateAppointmentStatus(CANCEL)).error).toMatch(/has changed/);
   });
 });

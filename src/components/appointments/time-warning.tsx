@@ -9,11 +9,13 @@ import type { TimeWarning } from "@/features/appointments/conflicts";
  */
 export function TimeWarningNotice({
   warning,
+  advice = "Pick another time, or go ahead anyway.",
   confirmLabel,
   pending,
   onConfirm,
 }: {
   warning: TimeWarning;
+  advice?: string;
   confirmLabel: string;
   pending: boolean;
   onConfirm: () => void;
@@ -25,7 +27,9 @@ export function TimeWarningNotice({
     >
       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
-        <p>{warning.message} Pick another time, or go ahead anyway.</p>
+        <p>
+          {warning.message} {advice}
+        </p>
         <Button
           type="button"
           variant="outline"

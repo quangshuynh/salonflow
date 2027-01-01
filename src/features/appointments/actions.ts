@@ -16,7 +16,7 @@ import {
   isOpenStatus,
   OUTCOMES,
 } from "@/features/appointments/constants";
-import { timingOf } from "@/features/appointments/helpers";
+import { isAsSeen, timingOf } from "@/features/appointments/helpers";
 import { getAppointment, getAppointmentHistory } from "@/features/appointments/queries";
 import type { DemoChange } from "@/features/demo/changes";
 import { DEMO_FULL, getDemo, recordDemoChange } from "@/features/demo/store";
@@ -43,8 +43,10 @@ import {
   appointmentSchema,
   moveSchema,
   staffNoteSchema,
+  statusChangeSchema,
   type AppointmentFormValues,
   type MoveValues,
+  type StatusChange,
 } from "@/lib/validations/appointment";
 import type { AppointmentEvent, AppointmentStatus, AppointmentWithRelations } from "@/types";
 
@@ -54,6 +56,8 @@ export type AppointmentResult = ActionResult & {
   appointmentId?: string;
   /** What is in the way. Send `problems` back as `accepted` to go ahead. */
   warning?: TimeWarning;
+  /** It isn't what they were looking at any more, which `error` says too. */
+  changed?: true;
   /** Already on file, so a retry should name them instead of adding them. */
   customer?: { id: string; name: string };
 };
@@ -69,7 +73,7 @@ export type AppointmentResult = ActionResult & {
 const NOT_FOUND = "Appointment not found.";
 const CHECK_FORM = "Check the form for errors.";
 const CHANGED =
-  "This appointment was changed or removed in the meantime. Refresh and try again.";
+  "This appointment has changed since you opened it. Check how it stands now.";
 /** 23503: a referenced row is outside the caller's business, or gone. */
 const REFERENCE_UNAVAILABLE =
   "The selected customer, staff member, or service is no longer available. Refresh and try again.";
@@ -87,7 +91,6 @@ const OVERLAP = "23P01";
 const WRONG_TRANSITION = "23514";
 
 const id = z.uuid();
-const statusSchema = z.enum(["pending", "confirmed", "completed", "cancelled", "no-show"]);
 
 /** Every page that shows appointments, or numbers added up from them. */
 function refresh() {
@@ -116,6 +119,20 @@ function unaccepted(
   accepted: StaffTimeProblem[] = []
 ): TimeWarning | null {
   return warning?.problems.every((problem) => accepted.includes(problem)) ? null : warning;
+}
+
+/**
+ * Whether it goes over somebody else's on purpose. Having accepted that is
+ * enough: the database may be who found them, where the check here did not.
+ */
+function goesOver(warning: TimeWarning | null, accepted: StaffTimeProblem[] = []): boolean {
+  return [...(warning?.problems ?? []), ...accepted].includes("busy");
+}
+
+/** They were deciding about something else, so show them what it is now. */
+function changed(): AppointmentResult {
+  refresh();
+  return { changed: true, error: CHANGED };
 }
 
 /** Somebody else got there between the check and the write. */
@@ -161,7 +178,7 @@ export async function createAppointment(
     const found = await findTimeWarning({ member, service, startsAt: start.startsAt });
     const warning = unaccepted(found, accepted);
     if (warning) return { warning };
-    const overlap = found?.problems.includes("busy") ?? false;
+    const overlap = goesOver(found, accepted);
 
     if (!live) {
       const { customers, now } = await getDemo();
@@ -268,7 +285,7 @@ async function addCustomer(
 export async function moveAppointment(values: MoveValues): Promise<AppointmentResult> {
   const parsed = moveSchema.safeParse(values);
   if (!parsed.success) return { error: CHECK_FORM };
-  const { appointmentId, staffId, date, time, seenStartsAt, accepted } = parsed.data;
+  const { appointmentId, staffId, date, time, seen, accepted } = parsed.data;
   const live = getSupabaseEnv() !== null;
   if (live && ![appointmentId, staffId].every((x) => id.safeParse(x).success)) {
     return { error: CHECK_FORM };
@@ -277,18 +294,19 @@ export async function moveAppointment(values: MoveValues): Promise<AppointmentRe
   try {
     const [current, team] = await Promise.all([getAppointment(appointmentId), getStaff()]);
     if (!current) return { error: NOT_FOUND };
+    const start = await readStart(date, time);
+    if ("error" in start) return start;
+    const { startsAt } = start;
     const from = Date.parse(current.startsAt);
-    if (from !== Date.parse(seenStartsAt)) return { error: CHANGED };
+    // Nothing to do, or done already and the answer got lost.
+    if (startsAt === from && staffId === current.staffId) return { appointmentId };
+    if (!isAsSeen(current, seen)) return changed();
     if (!isOpenStatus(current.status)) {
       const label = APPOINTMENT_STATUS_LABELS[current.status].toLowerCase();
       return { error: `This appointment is ${label}, so it can't be moved.` };
     }
     const member = team.find((item) => item.id === staffId);
     if (!member) return { error: REFERENCE_UNAVAILABLE };
-    const start = await readStart(date, time);
-    if ("error" in start) return start;
-    const { startsAt } = start;
-    if (startsAt === from && staffId === current.staffId) return { appointmentId };
 
     const timing = timingOf(current);
     const found = await findTimeWarning({
@@ -299,7 +317,7 @@ export async function moveAppointment(values: MoveValues): Promise<AppointmentRe
     });
     const warning = unaccepted(found, accepted);
     if (warning) return { warning };
-    const overlap = found?.problems.includes("busy") ?? false;
+    const overlap = goesOver(found, accepted);
 
     if (!live) {
       return saveInDemo({
@@ -336,7 +354,7 @@ export async function moveAppointment(values: MoveValues): Promise<AppointmentRe
       logFailure("appointments", "move", error);
       return { error: error.code === FOREIGN_KEY ? REFERENCE_UNAVAILABLE : UPDATE_FAILED };
     }
-    if (!data) return { error: CHANGED };
+    if (!data) return changed();
     refresh();
     return { appointmentId };
   } catch (error) {
@@ -363,66 +381,79 @@ async function statusProblem(
   return null;
 }
 
+/** Settles an appointment, or puts one back that was settled by mistake. */
 export async function updateAppointmentStatus(
-  appointmentId: string,
-  status: AppointmentStatus
-): Promise<ActionResult> {
+  values: StatusChange
+): Promise<AppointmentResult> {
+  const parsed = statusChangeSchema.safeParse(values);
   const live = getSupabaseEnv() !== null;
-  if (!statusSchema.safeParse(status).success || (live && !id.safeParse(appointmentId).success)) {
+  if (!parsed.success || (live && !id.safeParse(parsed.data.appointmentId).success)) {
     return { error: "Invalid status update." };
   }
+  const { appointmentId, status, seen, accepted } = parsed.data;
 
   try {
+    const current = await getAppointment(appointmentId);
+    if (!current) return { error: NOT_FOUND };
+    if (!isAsSeen(current, seen)) {
+      // Done already, by a colleague or by this and the answer got lost.
+      if (!isAsSeen(current, { ...seen, status })) return changed();
+      refresh();
+      return { appointmentId };
+    }
+    // Enforce the transition rules server-side; the menu in the UI is
+    // convenience, not the guard.
+    const problem = await statusProblem(current, status);
+    if (problem) return { error: problem };
+
+    // Its time was up for grabs, so it may be putting two people in one chair.
+    let overlap: boolean | undefined;
+    if (!isOpenStatus(current.status)) {
+      const found = await findTimeWarning({
+        member: current.staff,
+        service: timingOf(current),
+        startsAt: Date.parse(current.startsAt),
+        moving: appointmentId,
+        about: ["busy"],
+      });
+      const warning = unaccepted(found, accepted);
+      if (warning) return { warning };
+      overlap = goesOver(found, accepted);
+    }
+
     if (!live) {
-      const { appointments, now } = await getDemo();
-      const current = appointments.find((item) => item.id === appointmentId);
-      if (!current) return { error: NOT_FOUND };
-      const problem = await statusProblem(current, status);
-      if (problem) return { error: problem };
-      const { error } = await saveInDemo({
+      return saveInDemo({
         type: "status",
-        when: now,
+        when: await getNow(),
         id: appointmentId,
         by: "staff",
         from: current.status,
         to: status,
+        overlap,
       });
-      return error ? { error } : {};
     }
 
+    // Apply the transition only to the appointment it was validated against,
+    // so a concurrent change between the read and the write — another user
+    // marking it cancelled, or a cascade deleting it — cannot be overwritten.
+    // Zero rows touched means the check no longer holds; it must not read as
+    // success.
     const supabase = await createClient();
-    // Enforce the transition rules server-side; the menu in the UI is
-    // convenience, not the guard.
-    const { data: row, error: readError } = await supabase
-      .from("appointments")
-      .select("status, starts_at")
-      .eq("id", appointmentId)
-      .maybeSingle();
-    if (readError) throw readError;
-    if (!row) return { error: NOT_FOUND };
-    const current = { status: row.status as AppointmentStatus, startsAt: row.starts_at as string };
-    const problem = await statusProblem(current, status);
-    if (problem) return { error: problem };
-
-    // Apply the transition only to the status it was validated against, so a
-    // concurrent change between the read and the write — another user marking
-    // it cancelled, or a cascade deleting it — cannot be overwritten. Zero rows
-    // touched means the check no longer holds; it must not read as success.
     const { data, error } = await supabase
       .from("appointments")
-      .update({ status })
+      .update({ status, ...(overlap !== undefined && { overlap_allowed: overlap }) })
       .eq("id", appointmentId)
       .eq("status", current.status)
+      .eq("starts_at", current.startsAt)
+      .eq("staff_id", current.staffId)
       .select("id")
       .maybeSingle();
-    if (error?.code === OVERLAP) {
-      return { error: "Someone else is booked at that time now. Book a new appointment instead." };
-    }
-    if (error?.code === WRONG_TRANSITION) return { error: CHANGED };
+    if (error?.code === OVERLAP) return justTaken(current.staff.name);
+    if (error?.code === WRONG_TRANSITION) return changed();
     if (error) throw error;
-    if (!data) return { error: CHANGED };
+    if (!data) return changed();
     refresh();
-    return {};
+    return { appointmentId };
   } catch (error) {
     logFailure("appointments", "status update", error);
     return { error: UPDATE_FAILED };
