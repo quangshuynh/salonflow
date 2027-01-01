@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { figure } from "../figure.mjs";
+import { pick } from "../pick.mjs";
 
 /**
  * From somebody finding the salon's page to the money showing in its reports.
@@ -17,7 +18,7 @@ test("a booking reaches the calendar, the customer's history and the reports", a
   await page.goto("/book/glow-and-co");
   await page.getByRole("link", { name: /Blowout & Style/ }).click();
   await page.getByRole("button", { name: /Anyone available/ }).click();
-  await page.getByRole("radio", { name: "3:30 PM" }).check({ force: true });
+  await pick(page.getByRole("radio", { name: "3:30 PM" }));
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Name").fill("Priya Raman");
   await page.getByLabel("Email").fill("priya.raman@example.com");

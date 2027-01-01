@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
+import { pick } from "../pick.mjs";
 import { settled } from "../settled.mjs";
 
 /**
@@ -26,7 +27,7 @@ test("the pictures in the docs", async ({ browser, baseURL }) => {
   await take(phone, "booking-1-service");
   await phone.getByRole("link", { name: /Blowout & Style/ }).click();
   await phone.getByRole("button", { name: /Anyone available/ }).click();
-  await phone.getByRole("radio", { name: "3:30 PM" }).check({ force: true });
+  await pick(phone.getByRole("radio", { name: "3:30 PM" }));
   await phone.getByRole("heading", { name: /When suits you/ }).scrollIntoViewIfNeeded();
   await take(phone, "booking-2-time");
   await phone.getByRole("button", { name: "Continue" }).click();

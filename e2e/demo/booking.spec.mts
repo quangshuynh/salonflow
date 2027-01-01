@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { pick } from "../pick.mjs";
+
 /** Booking as a customer who takes detours. The clock stands at 1 PM on a Wednesday. */
 
 async function toTimes(page: Page, service = /Gel Manicure/) {
@@ -51,7 +53,7 @@ test("nobody is promised changes that will be refused", async ({ page }) => {
 
   await page.getByRole("button", { name: "Back" }).click();
   await page.getByRole("button", { name: "Back" }).click();
-  await page.getByRole("radio", { name: /^Friday, June 26/ }).check({ force: true });
+  await pick(page.getByRole("radio", { name: /^Friday, June 26/ }));
   await page.locator("fieldset label").first().click();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("You can move or cancel it online until 24 hours before.")).toBeVisible();

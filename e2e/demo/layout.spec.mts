@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { expectToFit } from "../layout.mjs";
+import { pick } from "../pick.mjs";
 
 /**
  * A small phone, a usual one, a tablet held upright and on its side, and a
@@ -45,7 +46,7 @@ for (const width of WIDTHS) {
       await page.goBack();
       await page.getByRole("link", { name: /Men's Cut & Beard Trim/ }).click();
       await step(/When suits you/);
-      await page.getByRole("radio", { name: /M$/ }).last().check({ force: true });
+      await pick(page.getByRole("radio", { name: /M$/ }).last());
       await expectToFit(page);
       await page.getByRole("button", { name: "Continue" }).click();
       await step(/Your details/);

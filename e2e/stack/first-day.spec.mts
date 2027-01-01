@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 
 import { addDays, todayIn, toZoned } from "../../src/lib/time";
 import { figure } from "../figure.mjs";
+import { pick } from "../pick.mjs";
 import { expect, test } from "./support.mjs";
 
 /**
@@ -125,8 +126,8 @@ test("a new salon gets from signing up to its first takings", async ({ page, tow
     await customer.getByRole("link", { name: /Sea Salt Facial/ }).click();
     // With a team of one there is nobody to choose between.
     await expect(customer.getByRole("heading", { name: /When suits you/ })).toBeVisible();
-    await customer.getByRole("radio", { name: `${tomorrow()},` }).check({ force: true });
-    await customer.getByRole("radio", { name: "10:00 AM" }).check({ force: true });
+    await pick(customer.getByRole("radio", { name: `${tomorrow()},` }));
+    await pick(customer.getByRole("radio", { name: "10:00 AM" }));
     await customer.getByRole("button", { name: "Continue" }).click();
     await customer.getByLabel("Name").fill("June Park");
     await customer.getByLabel("Email").fill("june.park@example.com");
