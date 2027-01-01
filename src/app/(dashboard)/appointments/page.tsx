@@ -29,6 +29,7 @@ export default async function AppointmentsPage({
 }) {
   const params = await searchParams;
   const team = await getStaff();
+  const when = oneOf(params.when, ["upcoming", "past"], "upcoming");
   const search = {
     when: oneOf(params.when, ["upcoming", "past"], "upcoming"),
     status: oneOf(params.status, APPOINTMENT_STATUSES, null),
@@ -88,7 +89,10 @@ export default async function AppointmentsPage({
         <FilterResults className="flex flex-col gap-6">
           {appointments.length > 0 ? (
             <>
-              <AppointmentsByDay appointments={appointments} />
+              <AppointmentsByDay
+                appointments={appointments}
+                order={when === "past" ? "latest first" : "soonest first"}
+              />
               <Pagination page={page} pageSize={pageSize} total={total} />
             </>
           ) : filtered ? (

@@ -18,13 +18,17 @@ export type PlacedAppointment = DaySpan & {
 const DAY_MIN = 1440;
 const HOUR_MIN = 60;
 
-/** Appointments under the date they fall on where the salon is, in order. */
+export type ListOrder = "soonest first" | "latest first";
+
+/** Appointments under the date they fall on where the salon is. */
 export function groupByDay(
   appointments: AppointmentWithRelations[],
-  timeZone: string
+  timeZone: string,
+  order: ListOrder = "soonest first"
 ): { date: LocalDate; appointments: AppointmentWithRelations[] }[] {
   const days = new Map<LocalDate, AppointmentWithRelations[]>();
-  const inOrder = [...appointments].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const forwards = order === "soonest first" ? 1 : -1;
+  const inOrder = appointments.toSorted((a, b) => a.startsAt.localeCompare(b.startsAt) * forwards);
   for (const appointment of inOrder) {
     const { date } = toZoned(Date.parse(appointment.startsAt), timeZone);
     const day = days.get(date);

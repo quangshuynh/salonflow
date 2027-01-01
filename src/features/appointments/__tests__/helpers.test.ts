@@ -34,6 +34,18 @@ describe("groupByDay", () => {
       ["2026-06-17", ["morning"]],
     ]);
   });
+
+  it("goes backwards through the past, though the latest two began together", () => {
+    const days = groupByDay(
+      [at("last", 900, 960), at("also last", 900, 930), at("first", 540, 600), at("before", -60, 0)],
+      LA,
+      "latest first"
+    );
+    expect(days.map(({ date, appointments }) => [date, appointments.map(({ id }) => id)])).toEqual([
+      ["2026-06-16", ["last", "also last", "first"]],
+      ["2026-06-15", ["before"]],
+    ]);
+  });
 });
 
 describe("splitVisits", () => {

@@ -3,7 +3,7 @@
 import { useAppointmentDesk } from "@/components/appointments/appointment-desk";
 import { StatusBadge } from "@/components/appointments/status";
 import { useNow, useTimeZone } from "@/components/shared/salon-clock";
-import { groupByDay } from "@/features/appointments/helpers";
+import { groupByDay, type ListOrder } from "@/features/appointments/helpers";
 import { formatDate, formatDay, formatMoney, formatTime } from "@/lib/format";
 import { addDays, todayIn, type LocalDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -82,23 +82,24 @@ export function AppointmentList({ appointments, by = "customer" }: AppointmentLi
 }
 
 /** The same rows under the day each falls on. */
-export function AppointmentsByDay({ appointments }: { appointments: AppointmentWithRelations[] }) {
+export function AppointmentsByDay({
+  appointments,
+  order,
+}: {
+  appointments: AppointmentWithRelations[];
+  order: ListOrder;
+}) {
   const timeZone = useTimeZone();
   const today = todayIn(timeZone, useNow());
-  // Grouping sorts by time; a list of the past is latest first.
-  const latestFirst =
-    appointments.length > 1 && appointments[0].startsAt > appointments[1].startsAt;
-  const days = groupByDay(appointments, timeZone);
-  if (latestFirst) days.reverse();
 
   return (
     <div className="flex flex-col gap-6">
-      {days.map(({ date, appointments: list }) => (
+      {groupByDay(appointments, timeZone, order).map(({ date, appointments: list }) => (
         <section key={date} aria-labelledby={`appointments-${date}`}>
           <h2 id={`appointments-${date}`} className="mb-2 font-medium">
             {nameDay(date, today)}
           </h2>
-          <AppointmentList appointments={latestFirst ? [...list].reverse() : list} />
+          <AppointmentList appointments={list} />
         </section>
       ))}
     </div>
