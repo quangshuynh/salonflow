@@ -205,7 +205,12 @@ async function makeSalon(stack, salon, now) {
     client,
     "staff",
     businessId,
-    salon.staff.map(({ name, role }) => ({ name, role }))
+    salon.staff.map(({ name, role }) => ({
+      name,
+      role,
+      // Reports count somebody's hours from the day they joined.
+      created_at: new Date(now.getTime() - HISTORY_DAYS * 2 * DAY_MS).toISOString(),
+    }))
   );
 
   const team = salon.staff.map((member) => ({

@@ -9,7 +9,7 @@ import {
   type CalendarDay,
   type CalendarView,
 } from "@/features/appointments/calendar";
-import { LONGEST_VISIT_MS } from "@/features/appointments/constants";
+import { LONGEST_VISIT_MS, OPEN_STATUSES } from "@/features/appointments/constants";
 import { historyOf } from "@/features/demo/changes";
 import { getDemo, type Demo } from "@/features/demo/store";
 import { getSalonSchedule } from "@/features/scheduling/queries";
@@ -220,7 +220,8 @@ export async function getOpenRequests(): Promise<AppointmentWithRelations[]> {
 
 export type AppointmentSearch = {
   when: "upcoming" | "past";
-  status: AppointmentStatus | null;
+  /** "open": still to happen, or to be marked with how it went. */
+  status: AppointmentStatus | "open" | null;
   staffId: string | null;
   /** Part of a customer's name, email, or phone number. */
   text: string;
@@ -246,6 +247,7 @@ export async function searchAppointments(
   // Today counts as upcoming until it is over, finished appointments included.
   const today = new Date(zonedToInstant(todayIn(timeZone, now), 0, timeZone)).toISOString();
   const upcoming = search.when === "upcoming";
+  const statuses = search.status === "open" ? OPEN_STATUSES : search.status && [search.status];
 
   if (!getSupabaseEnv()) {
     const demo = await getDemo();
@@ -254,7 +256,7 @@ export async function searchAppointments(
       demo.appointments.filter(
         ({ startsAt, status, staffId }) =>
           (upcoming ? startsAt >= today : startsAt < today) &&
-          (!search.status || status === search.status) &&
+          (!statuses || statuses.includes(status)) &&
           (!search.staffId || staffId === search.staffId)
       )
     ).filter(({ customer }) => matchesCustomer(search.text, customer));
@@ -271,7 +273,7 @@ export async function searchAppointments(
     (first, last) => {
       let query = supabase.from("appointments").select(JOINED, { count: "exact" });
       query = upcoming ? query.gte("starts_at", today) : query.lt("starts_at", today);
-      if (search.status) query = query.eq("status", search.status);
+      if (statuses) query = query.in("status", statuses);
       if (search.staffId) query = query.eq("staff_id", search.staffId);
       if (customer) query = query.or(customer, { referencedTable: "customer" });
       return query.order("starts_at", { ascending: upcoming }).order("id").range(first, last);

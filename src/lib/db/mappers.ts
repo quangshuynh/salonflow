@@ -130,6 +130,7 @@ export function mapStaff(row: StaffRow): StaffMember {
     isActive: row.is_active,
     onlineBooking: row.online_booking,
     followsBusinessHours: row.follows_business_hours,
+    createdAt: row.created_at,
   };
 }
 

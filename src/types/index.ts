@@ -34,6 +34,8 @@ export type StaffMember = {
   onlineBooking: boolean;
   /** Works whenever the salon is open, rather than their own hours. */
   followsBusinessHours: boolean;
+  /** When they were added to the team. */
+  createdAt: string;
 };
 
 export type Customer = {

@@ -6,9 +6,9 @@ import {
   type DaySpan,
   type PlacedAppointment,
 } from "@/features/appointments/helpers";
-import { workingTime } from "@/features/scheduling/availability";
+import { asInterval, timeTaken, workingTime } from "@/features/scheduling/availability";
 import type { SalonSchedule, TeamSchedule } from "@/features/scheduling/types";
-import { addDays, MINUTE_MS, weekdayOf, type LocalDate } from "@/lib/time";
+import { addDays, weekdayOf, type LocalDate } from "@/lib/time";
 import type { AppointmentWithRelations, StaffMember } from "@/types";
 
 /** What the calendar draws, worked out apart from how it is drawn. */
@@ -35,8 +35,10 @@ export type DayColumn = {
   placed: PlacedAppointment[];
   /** Not drawn, since the time is free again. */
   cancelled: number;
-  bookedMin: number;
+  /** Their hours, less breaks and leave. */
   workingMin: number;
+  /** How much of that is taken. */
+  bookedMin: number;
 };
 
 export type CalendarDay = {
@@ -96,13 +98,9 @@ export function dayColumns({
         timeZone
       );
       const hours = closure ? [] : onDate(own.hours);
-      const leave = own.timeOff.flatMap(({ startsAt, endsAt, reason }) => {
-        const span = spanOnDay(
-          { startsAt: Date.parse(startsAt), endsAt: Date.parse(endsAt) },
-          date,
-          timeZone
-        );
-        return span ? [{ ...span, label: reason ? `Off (${reason})` : "Off" }] : [];
+      const leave = own.timeOff.flatMap((off) => {
+        const span = spanOnDay(asInterval(off), date, timeZone);
+        return span ? [{ ...span, label: off.reason ? `Off (${off.reason})` : "Off" }] : [];
       });
       const breaks = onDate(own.breaks).map((span) => ({ ...span, label: "Break" }));
 
@@ -114,23 +112,17 @@ export function dayColumns({
         away: closure || hours.length === 0 ? [] : [...breaks, ...leave],
         placed,
         cancelled: placeOnDay(theirs, date, timeZone).length - placed.length,
-        bookedMin: placed
-          .filter(({ appointment }) => appointment.status !== "no-show")
-          .reduce((sum, { startsMin, endsMin }) => sum + endsMin - startsMin, 0),
-        workingMin: workingTime({
-          staff: {
-            staffId: member.id,
-            hours: own.hours,
-            breaks: own.breaks,
-            timeOff: own.timeOff.map(({ startsAt, endsAt }) => ({
-              startsAt: Date.parse(startsAt),
-              endsAt: Date.parse(endsAt),
-            })),
-          },
-          closures: schedule.closures,
-          date,
-          timeZone,
-        }).reduce((sum, { startsAt, endsAt }) => sum + (endsAt - startsAt) / MINUTE_MS, 0),
+        ...timeTaken(
+          workingTime({
+            staff: { ...own, staffId: member.id, timeOff: own.timeOff.map(asInterval) },
+            closures: schedule.closures,
+            date,
+            timeZone,
+          }),
+          placed
+            .filter(({ appointment }) => appointment.status !== "no-show")
+            .map(({ appointment }) => asInterval(appointment))
+        ),
       };
     });
 

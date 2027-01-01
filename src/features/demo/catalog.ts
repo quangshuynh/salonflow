@@ -100,6 +100,7 @@ function member(
     isActive: true,
     onlineBooking: true,
     followsBusinessHours: details.hours === undefined,
+    createdAt: "2024-01-01T17:00:00.000Z",
     serviceIds: details.serviceIds,
     demand: details.demand,
     hours,

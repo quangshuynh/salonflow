@@ -22,6 +22,9 @@ import { oneOf, pageNumber, text, type SearchParams } from "@/lib/search-params"
 
 export const metadata: Metadata = { title: "Appointments" };
 
+/** Once a day is over, whatever is still open is waiting to be marked. */
+const PAST_STATUSES = ["open", ...APPOINTMENT_STATUSES] as const;
+
 export default async function AppointmentsPage({
   searchParams,
 }: {
@@ -31,8 +34,8 @@ export default async function AppointmentsPage({
   const team = await getStaff();
   const when = oneOf(params.when, ["upcoming", "past"], "upcoming");
   const search = {
-    when: oneOf(params.when, ["upcoming", "past"], "upcoming"),
-    status: oneOf(params.status, APPOINTMENT_STATUSES, null),
+    when,
+    status: oneOf(params.status, when === "past" ? PAST_STATUSES : APPOINTMENT_STATUSES, null),
     staffId: oneOf(params.staff, team.map(({ id }) => id), null),
     text: text(params.q),
     page: pageNumber(params.page),
@@ -70,9 +73,9 @@ export default async function AppointmentsPage({
             label="Status"
             anyLabel="Any status"
             value={search.status}
-            options={APPOINTMENT_STATUSES.map((status) => ({
+            options={(when === "past" ? PAST_STATUSES : APPOINTMENT_STATUSES).map((status) => ({
               value: status,
-              label: APPOINTMENT_STATUS_LABELS[status],
+              label: status === "open" ? "Not marked yet" : APPOINTMENT_STATUS_LABELS[status],
             }))}
           />
           {team.length > 1 && (

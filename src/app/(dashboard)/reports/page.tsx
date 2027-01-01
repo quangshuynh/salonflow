@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ChartColumn } from "lucide-react";
 
 import { TakingsChart } from "@/components/reports/takings-chart";
@@ -46,7 +47,7 @@ export default async function ReportsPage({
   const params = await searchParams;
   const chosen = oneOf(params.days, REPORT_PERIODS.map(String), String(OPENS_WITH));
   const report = await getReport(Number(chosen) as ReportDays);
-  const { totals, previous } = report;
+  const { totals, previous, unmarked } = report;
   const missed = totals.cancelled + totals.noShows;
   const ticket = wholeDollars(totals.averageTicket);
 
@@ -69,6 +70,19 @@ export default async function ReportsPage({
         </PageHeader>
 
         <FilterResults className="flex flex-col gap-8">
+          {unmarked > 0 && (
+            <p className="-mb-4 rounded-xl border border-amber-600/40 bg-amber-50 px-4 py-3 text-sm text-pretty text-amber-950 dark:border-amber-300/25 dark:bg-amber-950/25 dark:text-amber-100">
+              {countOf(unmarked, "earlier visit")} in this period{" "}
+              {unmarked === 1 ? "isn't" : "aren't"} marked as completed or a no-show yet, so{" "}
+              {unmarked === 1 ? "it isn't" : "they aren't"} counted here.{" "}
+              <Link
+                href="/appointments?when=past&status=open"
+                className="font-medium underline underline-offset-4 outline-none focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {unmarked === 1 ? "Mark it" : "Mark them"}
+              </Link>
+            </p>
+          )}
           <Figures
             items={[
               {
@@ -187,7 +201,11 @@ function Staff({ staff }: { staff: StaffPerformance[] }) {
                   {workingMin > 0 && <ShareBar share={bookedMin / workingMin} />}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {workingMin > 0 ? percent(bookedMin / workingMin) : "Off"}
+                  {workingMin > 0
+                    ? percent(bookedMin / workingMin)
+                    : member.isActive
+                      ? "Off"
+                      : "Left"}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{bookings}</TableCell>
                 <TableCell className="pr-4 text-right font-medium tabular-nums">

@@ -170,6 +170,14 @@ describe("reads", () => {
     });
   });
 
+  it("finds what nobody has marked yet, whether or not it was ever confirmed", async () => {
+    const { calls } = connect({ appointments: NONE });
+    await searchAppointments({ when: "past", status: "open", staffId: null, text: "", page: 1 });
+    expect(calls.find(({ method }) => method === "in")?.args).toEqual([
+      "status",
+      ["pending", "confirmed"],
+    ]);
+  });
 
   it("keeps today in the upcoming list until the day is over", async () => {
     const { calls } = connect({ appointments: NONE });

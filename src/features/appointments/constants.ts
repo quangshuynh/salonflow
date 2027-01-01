@@ -30,11 +30,14 @@ export const APPOINTMENT_STATUS_TRANSITIONS: Record<
   "no-show": ["confirmed"],
 };
 
+/** Still to happen, or to be marked with how it went. */
+export const OPEN_STATUSES: AppointmentStatus[] = ["pending", "confirmed"];
+
 /** Outcomes that make no sense before the day of the appointment. */
 export const OUTCOMES: AppointmentStatus[] = ["completed", "no-show"];
 
 export function isOpenStatus(status: AppointmentStatus): boolean {
-  return status === "pending" || status === "confirmed";
+  return OPEN_STATUSES.includes(status);
 }
 
 /** No visit takes longer than this, the time kept free around it included. */

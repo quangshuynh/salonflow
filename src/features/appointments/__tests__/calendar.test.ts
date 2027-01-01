@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { describeDay } from "@/components/calendar/describe-day";
 import { calendarRange, dayColumns } from "@/features/appointments/calendar";
 import type { SalonSchedule } from "@/features/scheduling/types";
 import { appointment, staffMember } from "@/test/fixtures";
@@ -126,6 +127,24 @@ describe("dayColumns", () => {
     }).columns;
     // Nine hours less half an hour's break.
     expect(column).toMatchObject({ bookedMin: 60, workingMin: 510 });
+  });
+
+  it("takes from somebody's free time only what is in it, and that once", () => {
+    const [column] = columns({
+      appointments: [
+        appointment({ staff: mai, ...AT_TEN }),
+        // Over the first one, on purpose.
+        appointment({ staff: mai, ...AT_TEN }),
+        // From 5:30 PM to 6:30 PM, half an hour past closing.
+        appointment({
+          staff: mai,
+          startsAt: "2026-06-17T00:30:00.000Z",
+          endsAt: "2026-06-17T01:30:00.000Z",
+        }),
+      ],
+    }).columns;
+    expect(column.bookedMin).toBe(90);
+    expect(describeDay(column, false)).toBe("7 hr free");
   });
 });
 

@@ -1,8 +1,8 @@
-import { workingTime } from "@/features/scheduling/availability";
+import { isOpenStatus } from "@/features/appointments/constants";
+import { asInterval, timeTaken, workingTime } from "@/features/scheduling/availability";
 import type { SalonSchedule } from "@/features/scheduling/types";
 import {
   addDays,
-  MINUTE_MS,
   toZoned,
   todayIn,
   zonedToInstant,
@@ -17,6 +17,8 @@ import type { AppointmentWithRelations, StaffMember } from "@/types";
  *  - a visit belongs to the salon's own date
  *  - a visit still to come is neither completed nor missed, so it is left out
  *    of the rate
+ *  - a visit that is over counts for nothing until somebody marks it, so how
+ *    many of those there are has to be said
  */
 
 export type Totals = {
@@ -50,10 +52,13 @@ export type StaffPerformance = {
   member: StaffMember;
   bookings: number;
   revenue: number;
-  /** Time taken by completed and upcoming appointments. */
-  bookedMin: number;
-  /** Time they were there to be booked: hours, less breaks and leave. */
+  /**
+   * Time they were there to be booked, since they joined: hours, less breaks
+   * and leave. None once they have left, since nobody wrote down when.
+   */
   workingMin: number;
+  /** How much of that completed and upcoming visits take. */
+  bookedMin: number;
 };
 
 export type Report = {
@@ -62,6 +67,8 @@ export type Report = {
   totals: Totals;
   /** The same number of days before, or null if there is nothing to compare with. */
   previous: Totals | null;
+  /** Visits before today that nobody has marked as completed or missed. */
+  unmarked: number;
   daily: DailyPerformance[];
   services: ServicePerformance[];
   staff: StaffPerformance[];
@@ -152,9 +159,11 @@ export function buildReport({
   schedule: SalonSchedule;
 }): Report {
   const dates = Array.from({ length: days }, (_, index) => addDays(from, index));
+  const today = dates[dates.length - 1];
+  const dateOf = (instant: string) => toZoned(Date.parse(instant), timeZone).date;
   const completed = withStatus(current, "completed");
 
-  const byDate = groupBy(completed, ({ startsAt }) => toZoned(Date.parse(startsAt), timeZone).date);
+  const byDate = groupBy(completed, ({ startsAt }) => dateOf(startsAt));
   const byService = groupBy(completed, ({ service }) => service.id);
   const byStaff = groupBy(current, ({ staff }) => staff.id);
 
@@ -163,46 +172,40 @@ export function buildReport({
     .map((member): StaffPerformance => {
       const own = byStaff.get(member.id) ?? [];
       const done = withStatus(own, "completed");
-      const times = schedule.team.find(({ staffId }) => staffId === member.id);
+      const times = member.isActive && schedule.team.find(({ staffId }) => staffId === member.id);
+      const joined = dateOf(member.createdAt);
+      const working = times
+        ? dates
+            .filter((date) => date >= joined)
+            .flatMap((date) =>
+              workingTime({
+                staff: { ...times, timeOff: times.timeOff.map(asInterval) },
+                closures: schedule.closures,
+                date,
+                timeZone,
+              })
+            )
+        : [];
       return {
         member,
         bookings: done.length,
         revenue: priceOf(done),
-        bookedMin: minutesIn(
-          withStatus(own, "completed", "confirmed", "pending").map((item) => ({
-            startsAt: Date.parse(item.startsAt),
-            endsAt: Date.parse(item.endsAt),
-          }))
+        ...timeTaken(
+          working,
+          withStatus(own, "completed", "confirmed", "pending").map(asInterval)
         ),
-        workingMin: times
-          ? sum(
-              dates.map((date) =>
-                minutesIn(
-                  workingTime({
-                    staff: {
-                      ...times,
-                      timeOff: times.timeOff.map(({ startsAt, endsAt }) => ({
-                        startsAt: Date.parse(startsAt),
-                        endsAt: Date.parse(endsAt),
-                      })),
-                    },
-                    closures: schedule.closures,
-                    date,
-                    timeZone,
-                  })
-                )
-              )
-            )
-          : 0,
       };
     })
     .sort((a, b) => b.revenue - a.revenue || a.member.name.localeCompare(b.member.name));
 
   return {
     from,
-    to: dates[dates.length - 1],
+    to: today,
     totals: totalsOf(current),
     previous: previous.length > 0 ? totalsOf(previous) : null,
+    unmarked: current.filter(
+      ({ status, startsAt }) => isOpenStatus(status) && dateOf(startsAt) < today
+    ).length,
     daily: dates.map((date) => ({
       date,
       revenue: priceOf(byDate.get(date) ?? []),
@@ -253,10 +256,6 @@ export function describeChange(
   return percent === 0
     ? `${direction === "up" ? "Up" : "Down"} from ${say(before)}`
     : `${percent}% ${direction} from ${say(before)}`;
-}
-
-function minutesIn(stretches: { startsAt: number; endsAt: number }[]): number {
-  return Math.round(sum(stretches.map(({ startsAt, endsAt }) => endsAt - startsAt)) / MINUTE_MS);
 }
 
 export type DaySummary = {

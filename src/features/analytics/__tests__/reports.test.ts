@@ -43,9 +43,10 @@ const nineToFive = (staffId: string) => ({
 const build = (
   current: AppointmentWithRelations[],
   previous: AppointmentWithRelations[] = [],
+  team = [mai, jo],
   schedule = { hours: [], closures: [], team: [nineToFive("mai"), nineToFive("jo")] }
 ) =>
-  buildReport({ current, previous, from: "2026-06-08", days: 7, timeZone: LA, team: [mai, jo], schedule });
+  buildReport({ current, previous, from: "2026-06-08", days: 7, timeZone: LA, team, schedule });
 
 describe("a report", () => {
   it("adds up what was charged, not what the service costs now", () => {
@@ -108,6 +109,46 @@ describe("a report", () => {
     expect(staff[0]).toMatchObject({ bookings: 4, revenue: 200, bookedMin: 240, workingMin: 2400 });
     expect(staff[0].member.name).toBe("Mai Tran");
     expect(staff[1]).toMatchObject({ bookings: 0, revenue: 0, bookedMin: 0, workingMin: 2400 });
+  });
+
+  it("counts a minute somebody was busy once, and only while they were at work", () => {
+    const { staff } = build([
+      visit("2026-06-08T17:00:00Z"),
+      // Booked over the first on purpose, from half past.
+      visit("2026-06-08T17:30:00Z"),
+      // From 4:30 to 5:30 PM, though they finish at 5.
+      visit("2026-06-08T23:30:00Z"),
+      // Saturday, which they have off.
+      visit("2026-06-13T17:00:00Z"),
+    ]);
+    expect(staff[0]).toMatchObject({ bookings: 4, bookedMin: 120, workingMin: 2400 });
+  });
+
+  it("counts somebody's hours from the day they joined", () => {
+    const joined = staffMember({ ...mai, createdAt: "2026-06-11T16:00:00Z" });
+    const { staff } = build([visit("2026-06-11T17:00:00Z")], [], [joined, jo]);
+    // Thursday and Friday.
+    expect(staff[0]).toMatchObject({ bookedMin: 60, workingMin: 960 });
+    expect(staff[1].workingMin).toBe(2400);
+  });
+
+  it("doesn't make up hours for somebody who has left, whenever that was", () => {
+    const gone = staffMember({ ...mai, isActive: false });
+    const { staff } = build([visit("2026-06-08T17:00:00Z", { staff: gone })], [], [gone, jo]);
+    expect(staff[0]).toMatchObject({ bookings: 1, revenue: 50, bookedMin: 0, workingMin: 0 });
+  });
+
+  it("knows how many visits nobody has said the end of", () => {
+    const { unmarked } = build([
+      visit("2026-06-08T17:00:00Z"),
+      visit("2026-06-08T18:00:00Z", { status: "confirmed" }),
+      visit("2026-06-09T18:00:00Z", { status: "pending" }),
+      visit("2026-06-09T19:00:00Z", { status: "no-show" }),
+      visit("2026-06-09T20:00:00Z", { status: "cancelled" }),
+      // The last day is today, and there is still time.
+      visit("2026-06-14T17:00:00Z", { status: "confirmed" }),
+    ]);
+    expect(unmarked).toBe(2);
   });
 
   it("leaves out people who have left, unless they worked in the period", () => {

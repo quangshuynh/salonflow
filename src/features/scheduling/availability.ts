@@ -45,6 +45,11 @@ type StaffDay = {
   timeOff: Interval[];
 };
 
+/** A visit or some leave, as real time. */
+export function asInterval({ startsAt, endsAt }: { startsAt: string; endsAt: string }): Interval {
+  return { startsAt: Date.parse(startsAt), endsAt: Date.parse(endsAt) };
+}
+
 function overlaps(a: Interval, b: Interval): boolean {
   return a.startsAt < b.endsAt && b.startsAt < a.endsAt;
 }
@@ -173,6 +178,24 @@ export function staffTimeProblems({
   return ["closed", ...problems.filter((problem) => problem !== "outside-hours")];
 }
 
+/** What is left of some stretches of time once others are taken out of them. */
+function without(stretches: Interval[], gone: Interval[]): Interval[] {
+  return stretches.flatMap((stretch) =>
+    gone
+      .filter((taken) => overlaps(taken, stretch))
+      .reduce(
+        (left, taken) =>
+          left.flatMap((piece) =>
+            [
+              { startsAt: piece.startsAt, endsAt: Math.min(piece.endsAt, taken.startsAt) },
+              { startsAt: Math.max(piece.startsAt, taken.endsAt), endsAt: piece.endsAt },
+            ].filter(({ startsAt, endsAt }) => startsAt < endsAt)
+          ),
+        [stretch]
+      )
+  );
+}
+
 /** When one person actually works on a date: hours, less breaks and leave. */
 export function workingTime({
   staff,
@@ -187,14 +210,21 @@ export function workingTime({
 }): Interval[] {
   if (closureOn(closures, date)) return [];
   const day = staffDay({ ...staff, busy: [] }, weekdayOf(date), dayClock(date, timeZone));
-  return [...day.breaks, ...day.timeOff].reduce(
-    (left, gone) =>
-      left.flatMap((stretch) =>
-        [
-          { startsAt: stretch.startsAt, endsAt: Math.min(stretch.endsAt, gone.startsAt) },
-          { startsAt: Math.max(stretch.startsAt, gone.endsAt), endsAt: stretch.endsAt },
-        ].filter(({ startsAt, endsAt }) => startsAt < endsAt)
-      ),
-    day.hours
-  );
+  return without(day.hours, [...day.breaks, ...day.timeOff]);
+}
+
+/**
+ * How much somebody works, and how much of that is taken: a minute counts
+ * once however many visits share it, and not at all outside their hours.
+ */
+export function timeTaken(
+  working: Interval[],
+  visits: Interval[]
+): { workingMin: number; bookedMin: number } {
+  const minutesIn = (stretches: Interval[]) =>
+    Math.round(
+      stretches.reduce((sum, { startsAt, endsAt }) => sum + endsAt - startsAt, 0) / MINUTE_MS
+    );
+  const workingMin = minutesIn(working);
+  return { workingMin, bookedMin: workingMin - minutesIn(without(working, visits)) };
 }
