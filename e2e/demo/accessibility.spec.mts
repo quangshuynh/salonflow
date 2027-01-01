@@ -78,5 +78,11 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(page.getByRole("dialog")).toBeVisible();
       await expectNoProblems(page);
     });
+
+    test("a button with the pointer on it", async ({ page }) => {
+      await page.goto("/appointments");
+      await page.getByRole("button", { name: "New appointment" }).hover();
+      await expectNoProblems(page);
+    });
   });
 }

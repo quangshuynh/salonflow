@@ -83,7 +83,13 @@ export function TakingsChart({ bars }: { bars: ChartBar[] }) {
         <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
           Show as a table
         </summary>
-        <div className="mt-2 max-h-72 overflow-y-auto rounded-xl border">
+        <div
+          role="region"
+          aria-label={`Takings by ${weekly ? "week" : "day"}, as a table`}
+          // So that the arrow keys can scroll it: nothing in it takes focus.
+          tabIndex={0}
+          className="mt-2 max-h-72 overflow-y-auto rounded-xl border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
           <Table>
             <TableHeader>
               <TableRow>

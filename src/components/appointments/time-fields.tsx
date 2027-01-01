@@ -96,8 +96,6 @@ export function TimeFields({
       </div>
       {serviceId && isLocalDate(value.date) && value.date >= today && (
         <FreeTimeList
-          // Remounting drops the last answer the moment the question changes.
-          key={[serviceId, value.staffId, value.date].join()}
           serviceId={serviceId}
           value={value}
           moving={moving}
@@ -106,6 +104,22 @@ export function TimeFields({
       )}
     </>
   );
+}
+
+type Question = { serviceId: string; staffId: string; date: string };
+type Answer = { about: Question; free: FreeTimes };
+
+/**
+ * What is known so far. An answer about anybody says who is free at each time,
+ * so it does for one of them as well: picking a time picks somebody to do it,
+ * and the button just pressed must not go away until there's a better answer.
+ */
+function knownAbout({ serviceId, staffId, date }: Question, answer: Answer | null) {
+  if (answer?.about.serviceId !== serviceId || answer.about.date !== date) return null;
+  if (answer.about.staffId === staffId) return answer.free;
+  if (answer.about.staffId) return null;
+  const times = answer.free.times?.filter(({ staffIds }) => staffIds.includes(staffId));
+  return times?.length ? { ...answer.free, times } : null;
 }
 
 function FreeTimeList({
@@ -120,12 +134,13 @@ function FreeTimeList({
   onChange: (change: Partial<TimeChoice>) => void;
 }) {
   const timeZone = useTimeZone();
-  const [answer, setAnswer] = useState<FreeTimes | null>(null);
+  const [latest, setLatest] = useState<Answer | null>(null);
+  const answer = knownAbout({ serviceId, staffId, date }, latest);
 
   useEffect(() => {
     let current = true;
     void attempt(getFreeTimes({ serviceId, staffId: staffId || null, date, moving })).then(
-      (result) => current && setAnswer(result)
+      (free) => current && setLatest({ about: { serviceId, staffId, date }, free })
     );
     return () => {
       current = false;
