@@ -16,7 +16,7 @@ import {
   isOpenStatus,
   OUTCOMES,
 } from "@/features/appointments/constants";
-import { isAsSeen, timingOf } from "@/features/appointments/helpers";
+import { isAsSeen, stillRequested, timingOf } from "@/features/appointments/helpers";
 import { getAppointment, getAppointmentHistory } from "@/features/appointments/queries";
 import type { DemoChange } from "@/features/demo/changes";
 import { DEMO_FULL, getDemo, recordDemoChange } from "@/features/demo/store";
@@ -345,6 +345,7 @@ export async function moveAppointment(values: MoveValues): Promise<AppointmentRe
         starts_at: new Date(startsAt).toISOString(),
         ends_at: new Date(startsAt + timing.durationMin * MINUTE_MS).toISOString(),
         overlap_allowed: overlap,
+        staff_requested: stillRequested(current, staffId),
       })
       .eq("id", appointmentId)
       // Only from where it was checked, so a change in between isn't undone.

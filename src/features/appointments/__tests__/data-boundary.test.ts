@@ -677,6 +677,7 @@ describe("moveAppointment", () => {
         starts_at: "2026-06-19T21:00:00.000Z",
         ends_at: "2026-06-19T21:45:00.000Z",
         overlap_allowed: false,
+        staff_requested: null,
       },
     ]);
     const guards = calls
@@ -744,6 +745,19 @@ describe("moveAppointment", () => {
     expect(await moveAppointment(move)).toEqual({ appointmentId: IDS.appointment });
   });
 
+  it("no longer says they asked for whoever they have now", async () => {
+    const asked: Answer = { data: appointmentRow({ staff_requested: true }), error: null };
+    const { written } = connect({ staff: team(), appointments: [asked, NONE, SAVED] });
+    await moveAppointment({ ...move, staffId: OTHER });
+    expect(written("appointments", "update")[0]).toMatchObject({
+      staff_id: OTHER,
+      staff_requested: null,
+    });
+
+    const later = connect({ staff: team(), appointments: [asked, NONE, SAVED] });
+    await moveAppointment(move);
+    expect(later.written("appointments", "update")[0].staff_requested).toBe(true);
+  });
 
   it("is content when it is already there, as after an answer that got lost", async () => {
     const there = appointmentRow({

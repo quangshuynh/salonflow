@@ -32,6 +32,18 @@ export function timingOf({
   return { durationMin, bufferBeforeMin, bufferAfterMin };
 }
 
+/**
+ * Whether the customer asked for whoever they are with, once the salon has
+ * put them with `staffId`. Having asked for somebody else says nothing of
+ * the kind.
+ */
+export function stillRequested(
+  { staffId: before, staffRequested }: Pick<Appointment, "staffId" | "staffRequested">,
+  staffId: string
+): boolean | null {
+  return staffRequested && staffId !== before ? null : staffRequested;
+}
+
 /** A stretch of one day, in minutes after midnight on the salon's clock. */
 export type DaySpan = { startsMin: number; endsMin: number };
 

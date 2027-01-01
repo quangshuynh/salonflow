@@ -124,6 +124,31 @@ describe("a visitor's changes", () => {
     expect(allowed(back)).toBe(false);
   });
 
+  it("forgets who was asked for once the salon gives them somebody else", () => {
+    const requested = { ...BOOKED, requested: true };
+    const move = {
+      type: "move" as const,
+      when: NOW + 1,
+      id: BOOKED.id,
+      by: "staff" as const,
+      from: BOOKED.startsAt,
+      fromStaff: "stf-2",
+      startsAt: BOOKED.startsAt + HOUR,
+      staff: "stf-2",
+      overlap: false,
+    };
+    const askedFor = (...list: DemoChange[]) =>
+      applyChanges(salon, changes(...list), NOW + 2).appointments.find(
+        ({ id }) => id === BOOKED.id
+      )!.staffRequested;
+    expect(askedFor(requested, move)).toBe(true);
+    expect(askedFor(requested, { ...move, staff: "stf-5" })).toBeNull();
+    expect(askedFor(requested, { ...move, by: "customer", staff: "stf-5", requested: true })).toBe(
+      true
+    );
+    // Somebody who didn't mind still doesn't.
+    expect(askedFor(BOOKED, { ...move, staff: "stf-5" })).toBe(false);
+  });
 
   it("keeps a decision the visitor made, whatever would have happened next", () => {
     const cancelled = changes({

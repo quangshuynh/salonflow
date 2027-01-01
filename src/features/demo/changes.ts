@@ -2,6 +2,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import { z } from "zod";
 
+import { stillRequested } from "@/features/appointments/helpers";
 import { demoHistory, withVisits, type DemoSalon } from "@/features/demo/dataset";
 import { MINUTE_MS } from "@/lib/time";
 import type { Appointment, AppointmentEvent, Customer } from "@/types";
@@ -154,7 +155,7 @@ export function applyChanges(
         endsAt: new Date(change.startsAt + length).toISOString(),
         overlapAllowed: change.overlap,
         status: change.reopened ? "pending" : current.status,
-        staffRequested: change.requested ?? current.staffRequested,
+        staffRequested: change.requested ?? stillRequested(current, change.staff),
       });
     }
   }
