@@ -99,6 +99,8 @@ export function appointmentRow(
     contact_phone: null,
     customer_note: null,
     staff_note: null,
+    buffer_before_min: 0,
+    buffer_after_min: 0,
     overlap_allowed: false,
     created_at: "2026-06-01T00:00:00+00:00",
     customer: customerRow(),

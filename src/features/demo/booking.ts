@@ -132,17 +132,13 @@ export function demoSchedule(
 /** Appointments with their buffers, and time off, for one person. */
 export function busyTimes(salon: DemoSalon, staffId: string, moving?: string): Interval[] {
   const person = salon.team.find(({ id }) => id === staffId);
-  const services = new Map(salon.services.map((service) => [service.id, service]));
   return [
     ...salon.appointments
       .filter((item) => item.staffId === staffId && item.id !== moving && isOpen(item))
-      .map((item) => {
-        const service = services.get(item.serviceId);
-        return {
-          startsAt: Date.parse(item.startsAt) - (service?.bufferBeforeMin ?? 0) * MINUTE_MS,
-          endsAt: Date.parse(item.endsAt) + (service?.bufferAfterMin ?? 0) * MINUTE_MS,
-        };
-      }),
+      .map(({ startsAt, endsAt, bufferBeforeMin, bufferAfterMin }) => ({
+        startsAt: Date.parse(startsAt) - bufferBeforeMin * MINUTE_MS,
+        endsAt: Date.parse(endsAt) + bufferAfterMin * MINUTE_MS,
+      })),
     ...(person?.timeOff ?? []).map(({ startsAt, endsAt }) => ({
       startsAt: Date.parse(startsAt),
       endsAt: Date.parse(endsAt),

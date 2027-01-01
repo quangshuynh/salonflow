@@ -34,13 +34,13 @@ async function loadTeam(from: number, to: number, moving?: string) {
   for (const appointment of appointments) {
     // The appointment being moved can't be in its own way.
     if (appointment.id === moving || !isOpenStatus(appointment.status)) continue;
-    const { service, staffId } = appointment;
+    const { staffId, bufferBeforeMin, bufferAfterMin } = appointment;
     const list = taken.get(staffId) ?? [];
     taken.set(staffId, list);
     list.push({
       appointment,
-      startsAt: Date.parse(appointment.startsAt) - service.bufferBeforeMin * MINUTE_MS,
-      endsAt: Date.parse(appointment.endsAt) + service.bufferAfterMin * MINUTE_MS,
+      startsAt: Date.parse(appointment.startsAt) - bufferBeforeMin * MINUTE_MS,
+      endsAt: Date.parse(appointment.endsAt) + bufferAfterMin * MINUTE_MS,
     });
   }
 

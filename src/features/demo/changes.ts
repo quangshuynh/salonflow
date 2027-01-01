@@ -185,6 +185,8 @@ function toAppointment(
     contactPhone: online ? (change.contact?.phone ?? null) : null,
     customerNote: online ? change.note : null,
     staffNote: online ? null : change.note,
+    bufferBeforeMin: service.bufferBeforeMin,
+    bufferAfterMin: service.bufferAfterMin,
     overlapAllowed: change.overlap,
     createdAt: new Date(change.when).toISOString(),
   };

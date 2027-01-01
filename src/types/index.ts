@@ -86,6 +86,9 @@ export type Appointment = {
   contactPhone: string | null;
   customerNote: string | null;
   staffNote: string | null;
+  /** Kept free around it, as its service asked for when it was booked. */
+  bufferBeforeMin: number;
+  bufferAfterMin: number;
   /** Booked over another appointment on purpose. */
   overlapAllowed: boolean;
   createdAt: string;

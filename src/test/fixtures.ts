@@ -71,6 +71,8 @@ export function appointment(
     contactPhone: null,
     customerNote: null,
     staffNote: null,
+    bufferBeforeMin: 0,
+    bufferAfterMin: 0,
     overlapAllowed: false,
     createdAt: "2026-06-01T17:00:00.000Z",
     customer: who,

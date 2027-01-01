@@ -1,9 +1,20 @@
 import { isOpenStatus } from "@/features/appointments/constants";
-import type { Interval } from "@/features/scheduling/types";
-import { toZoned, type LocalDate } from "@/lib/time";
-import type { AppointmentWithRelations } from "@/types";
+import type { Interval, ServiceTiming } from "@/features/scheduling/types";
+import { MINUTE_MS, toZoned, type LocalDate } from "@/lib/time";
+import type { Appointment, AppointmentWithRelations } from "@/types";
 
-/** Pure calendar arithmetic, safe to import from client components. */
+/** Pure functions over appointments, safe to import from client components. */
+
+/** What it was booked as, which its service may have moved on from. */
+export function timingOf({
+  startsAt,
+  endsAt,
+  bufferBeforeMin,
+  bufferAfterMin,
+}: Appointment): ServiceTiming {
+  const durationMin = (Date.parse(endsAt) - Date.parse(startsAt)) / MINUTE_MS;
+  return { durationMin, bufferBeforeMin, bufferAfterMin };
+}
 
 /** A stretch of one day, in minutes after midnight on the salon's clock. */
 export type DaySpan = { startsMin: number; endsMin: number };

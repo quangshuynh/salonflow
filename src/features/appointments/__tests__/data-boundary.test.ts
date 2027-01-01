@@ -415,6 +415,22 @@ describe("booking at an awkward time", () => {
     expect(result.warning?.message).toMatch(/just booked/);
   });
 
+
+  it("goes by the time a visit was given around it, not what its service gets now", async () => {
+    const cleanUp = appointmentRow({
+      buffer_after_min: 30,
+      customer: customerRow({ name: "Bea Brown" }),
+    });
+    connect({ appointments: [rows([cleanUp]), SAVED] });
+    expect((await createAppointment({ ...BOOKING, time: "11:00" })).warning?.message).toBe(
+      "Stylist A already has Bea Brown, 10:00 – 10:45 AM."
+    );
+
+    const service = serviceRow({ buffer_after_min: 30 });
+    connect({ appointments: [rows([appointmentRow({ service })]), SAVED] });
+    expect((await createAppointment({ ...BOOKING, time: "11:00" })).warning).toBeUndefined();
+  });
+
   it("gives the salon's own reasons for being closed or away", async () => {
     connect({
       appointments: NONE,
@@ -471,9 +487,18 @@ describe("getFreeTimes", () => {
   });
 
   it("counts the appointment being moved as free", async () => {
-    connect({ appointments: rows([appointmentRow()]) });
+    const own = appointmentRow();
+    connect({ appointments: [{ data: own, error: null }, rows([own])] });
     const { times } = await getFreeTimes({ ...ask, moving: IDS.appointment });
     expect(clock(times!)).toContain("10:00");
+  });
+
+  it("looks for room for an appointment as long as the one being moved", async () => {
+    // An hour and a half until the salon closes, though its service now takes half that.
+    const own = appointmentRow({ ends_at: "2026-06-18T18:30:00+00:00" });
+    connect({ appointments: [{ data: own, error: null }, rows([own])] });
+    const { times } = await getFreeTimes({ ...ask, moving: IDS.appointment });
+    expect(clock(times!).at(-1)).toBe("16:30");
   });
 
   it("looks at everyone who does it when nobody was chosen", async () => {

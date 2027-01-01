@@ -315,6 +315,8 @@ function lifeOf({
     contactPhone: online ? customer.phone : null,
     customerNote: online && random() < 0.18 ? pick(CUSTOMER_NOTES, random) : null,
     staffNote: null,
+    bufferBeforeMin: service.bufferBeforeMin,
+    bufferAfterMin: service.bufferAfterMin,
     overlapAllowed: false,
     createdAt: new Date(created).toISOString(),
     created,
@@ -489,6 +491,8 @@ function toAppointment(entry: Entry, now: number): Appointment {
     contactPhone: entry.contactPhone,
     customerNote: entry.customerNote,
     staffNote: entry.staffNote,
+    bufferBeforeMin: entry.bufferBeforeMin,
+    bufferAfterMin: entry.bufferAfterMin,
     overlapAllowed: entry.overlapAllowed,
     createdAt: entry.createdAt,
   };

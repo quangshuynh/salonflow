@@ -187,6 +187,8 @@ export type AppointmentRow = {
   contact_phone: string | null;
   customer_note: string | null;
   staff_note: string | null;
+  buffer_before_min: number;
+  buffer_after_min: number;
   overlap_allowed: boolean;
   created_at: string;
 };
@@ -213,6 +215,8 @@ export function mapAppointment(row: AppointmentRow): Appointment {
     contactPhone: row.contact_phone,
     customerNote: row.customer_note,
     staffNote: row.staff_note,
+    bufferBeforeMin: row.buffer_before_min,
+    bufferAfterMin: row.buffer_after_min,
     overlapAllowed: row.overlap_allowed,
     createdAt: row.created_at,
   };

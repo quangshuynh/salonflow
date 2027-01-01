@@ -16,6 +16,7 @@ import {
   isOpenStatus,
   OUTCOMES,
 } from "@/features/appointments/constants";
+import { timingOf } from "@/features/appointments/helpers";
 import { getAppointment, getAppointmentHistory } from "@/features/appointments/queries";
 import type { DemoChange } from "@/features/demo/changes";
 import { DEMO_FULL, getDemo, recordDemoChange } from "@/features/demo/store";
@@ -289,11 +290,10 @@ export async function moveAppointment(values: MoveValues): Promise<AppointmentRe
     const { startsAt } = start;
     if (startsAt === from && staffId === current.staffId) return { appointmentId };
 
-    // Its own length, which the service's may have moved on from.
-    const length = Date.parse(current.endsAt) - from;
+    const timing = timingOf(current);
     const found = await findTimeWarning({
       member,
-      service: { ...current.service, durationMin: length / MINUTE_MS },
+      service: timing,
       startsAt,
       moving: appointmentId,
     });
@@ -321,7 +321,7 @@ export async function moveAppointment(values: MoveValues): Promise<AppointmentRe
       .update({
         staff_id: staffId,
         starts_at: new Date(startsAt).toISOString(),
-        ends_at: new Date(startsAt + length).toISOString(),
+        ends_at: new Date(startsAt + timing.durationMin * MINUTE_MS).toISOString(),
         overlap_allowed: overlap,
       })
       .eq("id", appointmentId)
@@ -491,12 +491,13 @@ export async function getFreeTimes({
 }): Promise<FreeTimes> {
   if (!isLocalDate(date)) return { error: "Pick a date" };
   try {
-    const [services, team, performs] = await Promise.all([
+    const [services, team, performs, own] = await Promise.all([
       getServices(),
       getStaff(),
       staffId ? null : getStaffServices(),
+      moving ? getAppointment(moving) : null,
     ]);
-    const service = services.find((item) => item.id === serviceId);
+    const service = own ? timingOf(own) : services.find((item) => item.id === serviceId);
     if (!service) return { error: "Selected service no longer exists." };
     const staffIds = team
       .filter(({ id: member, isActive }) =>
