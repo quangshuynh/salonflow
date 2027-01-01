@@ -15,6 +15,7 @@ const HOME = "America/Halifax";
 const DAY = 24 * 60 * 60 * 1000;
 test.use({ timezoneId: HOME, actionTimeout: 10_000 });
 
+/** The comma is part of a day's name there, and keeps January 2 from being January 23. */
 const tomorrow = () =>
   new Date(`${addDays(todayIn(HOME, Date.now()), 1)}T12:00:00Z`).toLocaleDateString("en-US", {
     weekday: "long",
@@ -124,7 +125,7 @@ test("a new salon gets from signing up to its first takings", async ({ page, tow
     await customer.getByRole("link", { name: /Sea Salt Facial/ }).click();
     // With a team of one there is nobody to choose between.
     await expect(customer.getByRole("heading", { name: /When suits you/ })).toBeVisible();
-    await customer.getByRole("radio", { name: tomorrow() }).check({ force: true });
+    await customer.getByRole("radio", { name: `${tomorrow()},` }).check({ force: true });
     await customer.getByRole("radio", { name: "10:00 AM" }).check({ force: true });
     await customer.getByRole("button", { name: "Continue" }).click();
     await customer.getByLabel("Name").fill("June Park");
