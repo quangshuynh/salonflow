@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/components/ui/toast";
 import {
   loadAppointment,
   saveAppointmentNote,
@@ -56,6 +57,9 @@ type AppointmentSheetProps = {
   onMoved: (appointment: AppointmentWithRelations, to: { date: string }) => void;
 };
 
+/** A note as typed so far, or undefined while it is as it was saved. */
+type Draft = string | undefined;
+
 export function AppointmentSheet({
   appointmentId,
   known,
@@ -64,6 +68,10 @@ export function AppointmentSheet({
   options,
   onMoved,
 }: AppointmentSheetProps) {
+  // Notes not saved yet, by appointment. Kept here, they are still there after
+  // looking something up elsewhere, or closing the panel by accident.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
@@ -74,6 +82,10 @@ export function AppointmentSheet({
             known={known}
             options={options}
             onMoved={onMoved}
+            draft={drafts[appointmentId]}
+            onDraft={(change) =>
+              setDrafts((all) => ({ ...all, [appointmentId]: change(all[appointmentId]) }))
+            }
           />
         )}
       </SheetContent>
@@ -86,9 +98,13 @@ function Appointment({
   known,
   options,
   onMoved,
+  draft,
+  onDraft,
 }: {
   id: string;
   known: AppointmentWithRelations | null;
+  draft: Draft;
+  onDraft: (change: (draft: Draft) => Draft) => void;
 } & Pick<AppointmentSheetProps, "options" | "onMoved">) {
   const [details, setDetails] = useState<Partial<AppointmentDetails> & ActionResult>({});
   const [moving, setMoving] = useState(false);
@@ -181,7 +197,7 @@ function Appointment({
           setMoving(true);
         }}
       />
-      <Notes key={appointment.staffNote} appointment={appointment} onSaved={load} />
+      <Notes appointment={appointment} draft={draft} onDraft={onDraft} onSaved={load} />
       <section aria-labelledby="appointment-history" className="flex flex-col gap-3 border-t p-4">
         <h3 id="appointment-history" className="font-medium">
           History
@@ -418,23 +434,35 @@ function Actions({
 
 function Notes({
   appointment,
+  draft,
+  onDraft,
   onSaved,
 }: {
   appointment: AppointmentWithRelations;
+  draft: Draft;
+  onDraft: (change: (draft: Draft) => Draft) => void;
   onSaved: () => Promise<void>;
 }) {
-  const [note, setNote] = useState(appointment.staffNote ?? "");
+  const toast = useToast();
+  const field = useRef<HTMLTextAreaElement>(null);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<{ message?: string }>();
-  const changed = note.trim() !== (appointment.staffNote ?? "");
+  const saved = appointment.staffNote ?? "";
+  const note = draft ?? saved;
+  const changed = note.trim() !== saved;
 
   function save(event: React.FormEvent) {
     event.preventDefault();
     setError(undefined);
     startTransition(async () => {
       const result = await attempt(saveAppointmentNote(appointment.id, note));
-      if (result.error) setError({ message: result.error });
-      else await onSaved();
+      if (result.error) return setError({ message: result.error });
+      toast.add({ title: note.trim() ? "Saved your note" : "Removed your note" });
+      // The button is about to go, and focus shouldn't go with it.
+      field.current?.focus();
+      await onSaved();
+      // Unless they have gone on typing.
+      onDraft((current) => (current === note ? undefined : current));
     });
   }
 
@@ -448,12 +476,13 @@ function Notes({
       )}
       <form onSubmit={save} className="flex flex-col items-start gap-2">
         <FormField label="Your note" hint="Only your team sees this." error={error}>
-          {(field) => (
+          {(control) => (
             <Textarea
-              {...field}
+              {...control}
+              ref={field}
               value={note}
               rows={2}
-              onChange={(event) => setNote(event.target.value)}
+              onChange={(event) => onDraft(() => event.target.value)}
             />
           )}
         </FormField>
