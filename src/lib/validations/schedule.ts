@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { daysBetween, isLocalDate } from "@/lib/time";
+import { addDays, daysBetween, isLocalDate, type LocalDate } from "@/lib/time";
 
 const minutes = z.number().int().min(0).max(1440);
 
@@ -61,39 +61,60 @@ const date = z
 const reason = z.string().trim().max(80, "Keep it to 80 characters or fewer");
 const YEAR = 366;
 
-export const closureSchema = z
-  .object({ startsOn: date, endsOn: date, reason })
-  .refine(({ startsOn, endsOn }) => startsOn <= endsOn, {
-    path: ["endsOn"],
-    error: "The last day can't be before the first",
-  })
-  .refine(({ startsOn, endsOn }) => daysBetween(startsOn, endsOn) <= YEAR, {
-    path: ["endsOn"],
-    error: "Close for a year at most",
-  });
+/** How far ahead closed days and time off can start, and are listed. */
+export const PLANNING_DAYS = 730;
 
-export type ClosureValues = z.infer<typeof closureSchema>;
+/** A slip of the finger in the year would be saved, and never seen again. */
+const withinReach =
+  (today: LocalDate) =>
+  (days: { startsOn: LocalDate; endsOn: LocalDate }, context: z.RefinementCtx) => {
+    const refuse = (field: keyof typeof days, message: string) =>
+      context.addIssue({ code: "custom", path: [field], message });
+    if (days.endsOn < today) refuse("endsOn", "This day has already passed");
+    if (days.startsOn > addDays(today, PLANNING_DAYS)) {
+      refuse("startsOn", "Pick a day in the next two years");
+    }
+  };
+
+/** `today` is the salon's own date. */
+export const closureSchema = (today: LocalDate) =>
+  z
+    .object({ startsOn: date, endsOn: date, reason })
+    .refine(({ startsOn, endsOn }) => startsOn <= endsOn, {
+      path: ["endsOn"],
+      error: "The last day can't be before the first",
+      abort: true,
+    })
+    .refine(({ startsOn, endsOn }) => daysBetween(startsOn, endsOn) <= YEAR, {
+      path: ["endsOn"],
+      error: "Close for a year at most",
+    })
+    .superRefine(withinReach(today));
+
+export type ClosureValues = z.infer<ReturnType<typeof closureSchema>>;
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time");
 
-export const timeOffSchema = z
-  .object({
-    allDay: z.boolean(),
-    startsOn: date,
-    endsOn: date,
-    /** Ignored when `allDay`. */
-    startsAt: time,
-    endsAt: time,
-    reason,
-  })
-  .refine(
-    ({ allDay, startsOn, endsOn, startsAt, endsAt }) =>
-      allDay ? startsOn <= endsOn : `${startsOn}T${startsAt}` < `${endsOn}T${endsAt}`,
-    { path: ["endsOn"], error: "The end has to be after the start" }
-  )
-  .refine(({ startsOn, endsOn }) => daysBetween(startsOn, endsOn) < YEAR, {
-    path: ["endsOn"],
-    error: "Time off can be a year at most",
-  });
+export const timeOffSchema = (today: LocalDate) =>
+  z
+    .object({
+      allDay: z.boolean(),
+      startsOn: date,
+      endsOn: date,
+      /** Ignored when `allDay`. */
+      startsAt: time,
+      endsAt: time,
+      reason,
+    })
+    .refine(
+      ({ allDay, startsOn, endsOn, startsAt, endsAt }) =>
+        allDay ? startsOn <= endsOn : `${startsOn}T${startsAt}` < `${endsOn}T${endsAt}`,
+      { path: ["endsOn"], error: "The end has to be after the start", abort: true }
+    )
+    .refine(({ startsOn, endsOn }) => daysBetween(startsOn, endsOn) < YEAR, {
+      path: ["endsOn"],
+      error: "Time off can be a year at most",
+    })
+    .superRefine(withinReach(today));
 
-export type TimeOffValues = z.infer<typeof timeOffSchema>;
+export type TimeOffValues = z.infer<ReturnType<typeof timeOffSchema>>;

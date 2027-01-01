@@ -182,6 +182,8 @@ describe("weekSchema", () => {
 });
 
 describe("closures and time off", () => {
+  const closures = closureSchema("2026-06-16");
+  const timeOff = timeOffSchema("2026-06-16");
   const CLOSED = { startsOn: "2026-12-24", endsOn: "2026-12-26", reason: "Holidays" };
   const OFF = {
     allDay: false,
@@ -193,27 +195,40 @@ describe("closures and time off", () => {
   };
 
   it("accepts one day or several", () => {
-    expect(problems(closureSchema, CLOSED)).toEqual([]);
-    expect(problems(closureSchema, { ...CLOSED, endsOn: "2026-12-24" })).toEqual([]);
-    expect(problems(timeOffSchema, OFF)).toEqual([]);
+    expect(problems(closures, CLOSED)).toEqual([]);
+    expect(problems(closures, { ...CLOSED, endsOn: "2026-12-24" })).toEqual([]);
+    expect(problems(timeOff, OFF)).toEqual([]);
   });
 
   it("refuses an end before the start", () => {
-    expect(problems(closureSchema, { ...CLOSED, endsOn: "2026-12-23" })).toEqual(["endsOn"]);
-    expect(problems(timeOffSchema, { ...OFF, endsAt: "13:00" })).toEqual(["endsOn"]);
+    expect(problems(closures, { ...CLOSED, endsOn: "2026-12-23" })).toEqual(["endsOn"]);
+    expect(problems(timeOff, { ...OFF, endsAt: "13:00" })).toEqual(["endsOn"]);
   });
 
   it("ignores the times when the whole day is off", () => {
-    expect(problems(timeOffSchema, { ...OFF, allDay: true, endsAt: "09:00" })).toEqual([]);
+    expect(problems(timeOff, { ...OFF, allDay: true, endsAt: "09:00" })).toEqual([]);
   });
 
   it("stops at a year, as the database does", () => {
-    expect(problems(closureSchema, { ...CLOSED, endsOn: "2028-01-01" })).toEqual(["endsOn"]);
-    expect(problems(timeOffSchema, { ...OFF, endsOn: "2028-01-01" })).toEqual(["endsOn"]);
+    expect(problems(closures, { ...CLOSED, endsOn: "2028-01-01" })).toEqual(["endsOn"]);
+    expect(problems(timeOff, { ...OFF, endsOn: "2028-01-01" })).toEqual(["endsOn"]);
+  });
+
+  it("notices a year that can't be meant", () => {
+    const on = (startsOn: string, endsOn = startsOn) => ({ startsOn, endsOn });
+    // Nothing would be listed, and nothing would change.
+    expect(problems(closures, { ...CLOSED, ...on("2016-12-24") })).toEqual(["endsOn"]);
+    expect(problems(timeOff, { ...OFF, ...on("2026-06-15") })).toEqual(["endsOn"]);
+    expect(problems(closures, { ...CLOSED, ...on("2206-12-24") })).toEqual(["startsOn"]);
+    expect(problems(timeOff, { ...OFF, ...on("2028-06-17") })).toEqual(["startsOn"]);
+    // Today counts, and so does what began before it.
+    expect(problems(closures, { ...CLOSED, ...on("2026-06-16") })).toEqual([]);
+    expect(problems(closures, { ...CLOSED, ...on("2026-06-01", "2026-06-16") })).toEqual([]);
+    expect(problems(closures, { ...CLOSED, ...on("2028-06-15") })).toEqual([]);
   });
 
   it("asks for a date once, not for everything that depends on it", () => {
-    expect(problems(closureSchema, { ...CLOSED, startsOn: "" })).toEqual(["startsOn"]);
+    expect(problems(closures, { ...CLOSED, startsOn: "" })).toEqual(["startsOn"]);
   });
 });
 

@@ -94,6 +94,7 @@ const byId: [name: string, run: () => Promise<{ error?: string }>][] = [
 ];
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse("2026-06-16T20:00:00Z"), toFake: ["Date"] });
   supabase.mockReset();
   vi.mocked(redirect).mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});

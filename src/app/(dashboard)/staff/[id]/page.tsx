@@ -14,6 +14,7 @@ import { getBusinessSettings, getNow } from "@/features/settings/queries";
 import { STAFF_ROLE_LABELS } from "@/features/staff/constants";
 import { getStaff, getStaffServices } from "@/features/staff/queries";
 import { addDays, todayIn, zonedToInstant } from "@/lib/time";
+import { PLANNING_DAYS } from "@/lib/validations/schedule";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -37,8 +38,11 @@ export default async function StaffMemberPage({ params }: Params) {
     getNow(),
   ]);
   const today = todayIn(timeZone, now);
-  // Leave can be entered up to a year ahead, for up to a year.
-  const { team } = await getSalonSchedule(now, zonedToInstant(addDays(today, 730), 0, timeZone));
+  // From this morning, so that an hour off which is just over still shows.
+  const { team } = await getSalonSchedule(
+    zonedToInstant(today, 0, timeZone),
+    zonedToInstant(addDays(today, PLANNING_DAYS + 1), 0, timeZone)
+  );
   const schedule = team.find(({ staffId }) => staffId === member.id);
   const menu = services.filter(({ isActive }) => isActive);
   const own = performs[member.id] ?? [];

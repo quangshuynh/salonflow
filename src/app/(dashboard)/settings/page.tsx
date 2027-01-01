@@ -19,6 +19,7 @@ import { getBusinessSettings, getNow } from "@/features/settings/queries";
 import { getStaff } from "@/features/staff/queries";
 import { formatDate } from "@/lib/format";
 import { addDays, timeZones, todayIn, zonedToInstant } from "@/lib/time";
+import { PLANNING_DAYS } from "@/lib/validations/schedule";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -31,10 +32,9 @@ export default async function SettingsPage() {
   ]);
   const { name, email, phone, address, about, timeZone, account } = settings;
   const today = todayIn(timeZone, now);
-  // Closed days can be entered up to two years out; past ones are done with.
   const { hours, closures } = await getSalonSchedule(
     now,
-    zonedToInstant(addDays(today, 730), 0, timeZone)
+    zonedToInstant(addDays(today, PLANNING_DAYS + 1), 0, timeZone)
   );
 
   return (

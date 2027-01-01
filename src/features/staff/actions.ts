@@ -9,7 +9,7 @@ import { getBusinessId } from "@/lib/db/context";
 import { getSupabaseEnv } from "@/lib/db/env";
 import { createClient } from "@/lib/db/server";
 import { logFailure } from "@/lib/log";
-import { addDays, clockToMinutes, zonedToInstant } from "@/lib/time";
+import { addDays, clockToMinutes, todayIn, zonedToInstant } from "@/lib/time";
 import { timeOffSchema, type TimeOffValues } from "@/lib/validations/schedule";
 import {
   staffScheduleSchema,
@@ -205,12 +205,12 @@ export async function saveStaffSchedule(
 export async function addTimeOff(staffId: string, values: TimeOffValues): Promise<ActionResult> {
   if (!getSupabaseEnv()) return { error: DEMO };
   if (!isId(staffId)) return { error: INVALID };
-  const parsed = timeOffSchema.safeParse(values);
-  if (!parsed.success) return { error: CHECK_FORM };
-  const { allDay, startsOn, endsOn, startsAt, endsAt, reason } = parsed.data;
 
   try {
     const { timeZone } = await getBusinessSettings();
+    const parsed = timeOffSchema(todayIn(timeZone)).safeParse(values);
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    const { allDay, startsOn, endsOn, startsAt, endsAt, reason } = parsed.data;
     const from = zonedToInstant(startsOn, allDay ? 0 : clockToMinutes(startsAt), timeZone);
     const to = allDay
       ? zonedToInstant(addDays(endsOn, 1), 0, timeZone)

@@ -81,7 +81,7 @@ function TimeOffForm({
     getValues,
     formState: { errors },
   } = useForm<TimeOffValues>({
-    resolver: zodResolver(timeOffSchema),
+    resolver: zodResolver(timeOffSchema(today)),
     defaultValues: {
       allDay: true,
       startsOn: today,

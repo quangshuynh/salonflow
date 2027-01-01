@@ -66,7 +66,7 @@ function ClosureForm({ today, onSaved }: { today: string; onSaved: () => void })
     getValues,
     formState: { errors },
   } = useForm<ClosureValues>({
-    resolver: zodResolver(closureSchema),
+    resolver: zodResolver(closureSchema(today)),
     defaultValues: { startsOn: today, endsOn: today, reason: "" },
   });
 

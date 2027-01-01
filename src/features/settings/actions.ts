@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import type { DayWindow } from "@/features/scheduling/types";
+import { getBusinessSettings } from "@/features/settings/queries";
 import { getBusinessId } from "@/lib/db/context";
 import { getSupabaseEnv } from "@/lib/db/env";
 import { createClient } from "@/lib/db/server";
 import { logFailure } from "@/lib/log";
+import { todayIn } from "@/lib/time";
 import { closureSchema, weekSchema, type ClosureValues } from "@/lib/validations/schedule";
 import {
   bookingSettingsSchema,
@@ -146,11 +148,13 @@ export async function saveBusinessHours(hours: DayWindow[]): Promise<ActionResul
 }
 
 export async function addClosure(values: ClosureValues): Promise<ActionResult> {
-  const parsed = closureSchema.safeParse(values);
-  if (!parsed.success) return { error: CHECK_FORM };
   if (!getSupabaseEnv()) return { error: DEMO };
 
   try {
+    const { timeZone } = await getBusinessSettings();
+    const parsed = closureSchema(todayIn(timeZone)).safeParse(values);
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+
     const supabase = await createClient();
     const { error } = await supabase.from("business_closures").insert({
       business_id: await getBusinessId(),
