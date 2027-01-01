@@ -128,6 +128,34 @@ describe("reads", () => {
     await expect(getTodaysAppointments()).rejects.toMatchObject({ message: "boom" });
   });
 
+
+
+  it("shows the last page to somebody who asks for one past the end", async () => {
+    const search = { when: "upcoming", status: null, staffId: null, text: "" } as const;
+    const pastTheEnd: Answer = { data: null, error: { code: "PGRST103", message: "" }, count: null };
+    const { calls } = connect({
+      appointments: [
+        pastTheEnd,
+        { data: [], error: null, count: 57 },
+        { data: [appointmentRow()], error: null, count: 57 },
+      ],
+    });
+    expect(await searchAppointments({ ...search, page: 9 })).toMatchObject({
+      appointments: [{ id: IDS.appointment }],
+      total: 57,
+      page: 3,
+    });
+    expect(calls.filter(({ method }) => method === "range").at(-1)?.args).toEqual([50, 74]);
+
+    connect({ appointments: [pastTheEnd, { data: [], error: null, count: 0 }] });
+    expect(await searchAppointments({ ...search, page: 9 })).toMatchObject({
+      appointments: [],
+      total: 0,
+      page: 1,
+    });
+  });
+
+
   it("keeps today in the upcoming list until the day is over", async () => {
     const { calls } = connect({ appointments: NONE });
     await searchAppointments({ when: "upcoming", status: null, staffId: null, text: "", page: 1 });

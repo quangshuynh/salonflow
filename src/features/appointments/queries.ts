@@ -21,7 +21,7 @@ import {
   type AppointmentEventRow,
   type AppointmentJoinedRow,
 } from "@/lib/db/mappers";
-import { readAllRows } from "@/lib/db/rows";
+import { pageOf, readAllRows, readPage } from "@/lib/db/rows";
 import { anyColumnContains, matchesText } from "@/lib/db/search";
 import { createClient } from "@/lib/db/server";
 import { addDays, todayIn, toZoned, zonedToInstant, type LocalDate } from "@/lib/time";
@@ -219,6 +219,8 @@ export type AppointmentSearch = {
 export type AppointmentPage = {
   appointments: AppointmentWithRelations[];
   total: number;
+  /** The page this is: the last one, if that comes before the one asked for. */
+  page: number;
   pageSize: number;
 };
 
@@ -232,7 +234,6 @@ export async function searchAppointments(
   // Today counts as upcoming until it is over, finished appointments included.
   const today = new Date(zonedToInstant(todayIn(timeZone, now), 0, timeZone)).toISOString();
   const upcoming = search.when === "upcoming";
-  const first = (Math.max(search.page, 1) - 1) * PAGE_SIZE;
 
   if (!getSupabaseEnv()) {
     const demo = await getDemo();
@@ -248,30 +249,28 @@ export async function searchAppointments(
       matchesText(search.text, [customer.name, customer.email, customer.phone])
     );
     if (!upcoming) found.reverse();
-    return {
-      appointments: found.slice(first, first + PAGE_SIZE),
-      total: found.length,
-      pageSize: PAGE_SIZE,
-    };
+    const { rows, total, page } = pageOf(found, search.page, PAGE_SIZE);
+    return { appointments: rows, total, page, pageSize: PAGE_SIZE };
   }
 
   const supabase = await createClient();
-  let query = supabase.from("appointments").select(JOINED, { count: "exact" });
-  query = upcoming ? query.gte("starts_at", today) : query.lt("starts_at", today);
-  if (search.status) query = query.eq("status", search.status);
-  if (search.staffId) query = query.eq("staff_id", search.staffId);
-  const text = anyColumnContains(["name", "email", "phone"], search.text);
-  if (text) query = query.or(text, { referencedTable: "customer" });
-
-  const { data, error, count } = await query
-    .order("starts_at", { ascending: upcoming })
-    .order("id")
-    .range(first, first + PAGE_SIZE - 1);
-  // PGRST103: asked for a page past the end, after someone else's change.
-  if (error && error.code !== "PGRST103") throw error;
+  const customer = anyColumnContains(["name", "email", "phone"], search.text);
+  const { rows, total, page } = await readPage<AppointmentJoinedRow>(
+    search.page,
+    PAGE_SIZE,
+    (first, last) => {
+      let query = supabase.from("appointments").select(JOINED, { count: "exact" });
+      query = upcoming ? query.gte("starts_at", today) : query.lt("starts_at", today);
+      if (search.status) query = query.eq("status", search.status);
+      if (search.staffId) query = query.eq("staff_id", search.staffId);
+      if (customer) query = query.or(customer, { referencedTable: "customer" });
+      return query.order("starts_at", { ascending: upcoming }).order("id").range(first, last);
+    }
+  );
   return {
-    appointments: ((data ?? []) as AppointmentJoinedRow[]).map(mapAppointmentWithRelations),
-    total: count ?? 0,
+    appointments: rows.map(mapAppointmentWithRelations),
+    total,
+    page,
     pageSize: PAGE_SIZE,
   };
 }

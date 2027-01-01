@@ -36,7 +36,7 @@ export default async function AppointmentsPage({
     text: text(params.q),
     page: pageNumber(params.page),
   };
-  const { appointments, total, pageSize } = await searchAppointments(search);
+  const { appointments, total, page, pageSize } = await searchAppointments(search);
   const filtered = Boolean(search.status || search.staffId || search.text);
 
   return (
@@ -89,9 +89,9 @@ export default async function AppointmentsPage({
           {appointments.length > 0 ? (
             <>
               <AppointmentsByDay appointments={appointments} />
-              <Pagination page={search.page} pageSize={pageSize} total={total} />
+              <Pagination page={page} pageSize={pageSize} total={total} />
             </>
-          ) : filtered || search.page > 1 ? (
+          ) : filtered ? (
             <EmptyState
               icon={SearchX}
               title="No appointments match"

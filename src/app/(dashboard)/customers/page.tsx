@@ -34,7 +34,7 @@ export default async function CustomersPage({
 }) {
   const params = await searchParams;
   const search = { text: text(params.q), page: pageNumber(params.page) };
-  const [{ customers, total, pageSize }, { timeZone }] = await Promise.all([
+  const [{ customers, total, page, pageSize }, { timeZone }] = await Promise.all([
     searchCustomers(search),
     getBusinessSettings(),
   ]);
@@ -111,9 +111,9 @@ export default async function CustomersPage({
                   </TableBody>
                 </Table>
               </div>
-              <Pagination page={search.page} pageSize={pageSize} total={total} />
+              <Pagination page={page} pageSize={pageSize} total={total} />
             </>
-          ) : search.text || search.page > 1 ? (
+          ) : search.text ? (
             <EmptyState
               icon={SearchX}
               title="No customers match"

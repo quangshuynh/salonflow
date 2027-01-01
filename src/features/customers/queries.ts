@@ -10,7 +10,7 @@ import {
   type CustomerRow,
   type CustomerStatsRow,
 } from "@/lib/db/mappers";
-import { readAllRows } from "@/lib/db/rows";
+import { pageOf, readAllRows, readPage } from "@/lib/db/rows";
 import { anyColumnContains, matchesText } from "@/lib/db/search";
 import { createClient } from "@/lib/db/server";
 import type { Customer } from "@/types";
@@ -19,6 +19,8 @@ export type CustomerPage = {
   customers: Customer[];
   /** How many match in all. */
   total: number;
+  /** The page this is: the last one, if that comes before the one asked for. */
+  page: number;
   pageSize: number;
 };
 
@@ -27,7 +29,7 @@ const PAGE_SIZE = 25;
 /** One page of customers by name, with what they have spent and when they came. */
 export async function searchCustomers({
   text = "",
-  page = 1,
+  page: asked = 1,
   pageSize = PAGE_SIZE,
 }: {
   /** Part of a name, email, or phone number. */
@@ -36,36 +38,27 @@ export async function searchCustomers({
   page?: number;
   pageSize?: number;
 } = {}): Promise<CustomerPage> {
-  const first = (Math.max(page, 1) - 1) * pageSize;
-
   if (!getSupabaseEnv()) {
     const { customers } = await getDemo();
     const found = customers
       .filter(({ name, email, phone }) => matchesText(text, [name, email, phone]))
       .sort((a, b) => a.name.localeCompare(b.name));
-    return {
-      customers: found.slice(first, first + pageSize),
-      total: found.length,
-      pageSize,
-    };
+    const { rows, total, page } = pageOf(found, asked, pageSize);
+    return { customers: rows, total, page, pageSize };
   }
 
   const supabase = await createClient();
-  let query = supabase.from("customers").select("*", { count: "exact" });
   const filter = anyColumnContains(["name", "email", "phone"], text);
-  if (filter) query = query.or(filter);
-  const { data, error, count } = await query
-    .order("name")
-    .order("id")
-    .range(first, first + pageSize - 1);
-  // PGRST103: asked for a page past the end, after someone else's change.
-  if (error && error.code !== "PGRST103") throw error;
-
-  const rows = (data ?? []) as CustomerRow[];
+  const { rows, total, page } = await readPage<CustomerRow>(asked, pageSize, (first, last) => {
+    let query = supabase.from("customers").select("*", { count: "exact" });
+    if (filter) query = query.or(filter);
+    return query.order("name").order("id").range(first, last);
+  });
   const stats = await getStats(rows.map(({ id }) => id));
   return {
     customers: rows.map((row) => mapCustomer(row, stats.get(row.id))),
-    total: count ?? 0,
+    total,
+    page,
     pageSize,
   };
 }
