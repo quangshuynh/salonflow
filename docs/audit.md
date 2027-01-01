@@ -105,6 +105,32 @@ These were wrong before this work and are fixed. Most had no visible symptom.
 - Screens adapted to the window's width, not to the room left beside the sidebar,
   so tablets got layouts that were cut off.
 
+## What a second look found
+
+Once it was built, four reviews of the finished work went looking for what was
+still wrong: one each for the database, booking, the owner's side, and accounts
+with email. The fixes are separate commits with tests that fail without them.
+The ones that mattered most:
+
+- Nobody could sign out while connected to a database: opening the account menu
+  crashed the page. That was there before this work too.
+- A salon that had never chosen a time zone could take bookings, hours away from
+  when it was open.
+- Staff could confirm a request that the customer had just withdrawn.
+- A booking whose answer got lost, followed by another choice, showed the first
+  booking as if it were the second.
+- Visits that nobody marked were missing from the takings without a word.
+- At a salon with years of bookings, reading free times and booking took
+  ten times as long as they had to.
+
+Left as they are, on purpose:
+
+- The dashboard lists the first 100 requests.
+- Pressing "Book" twice as the owner is stopped by the time being taken, not by
+  a token as it is for customers.
+- A visit from yesterday can't be added afterwards.
+- Hours that meet are joined by the app. The database refuses them instead.
+
 ## Known limitations
 
 These are decisions or gaps, not surprises:
@@ -115,8 +141,9 @@ These are decisions or gaps, not surprises:
 - **A search for a customer is in the page's address** (`/customers?q=…`), so
   that it survives a reload and can be shared. A name can therefore end up in the
   browser's history and in a host's access log.
-- **Two people editing the same record**: the last one to save wins, except that
-  two bookings can't take the same time.
+- **Two people editing the same record**: the last one to save wins. Appointments
+  are the exception: a move or a change of status is refused if somebody else
+  was there first.
 - **Online booking needs JavaScript.** Without it, the page says so and gives the
   salon's phone number and email address.
 - **Tried in Chrome only**, on emulated phones. See the

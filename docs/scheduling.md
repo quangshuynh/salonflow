@@ -40,7 +40,12 @@ The salon itself isn't held to any of this. When the owner books outside
 somebody's hours, during a break or time off, or over another appointment,
 they get a warning that names the problem, and it goes ahead if they say so.
 An appointment booked over another is marked `overlap_allowed`, and its time
-still counts as taken for everybody else.
+still counts as taken for everybody else. Two things are refused even to the
+salon: somebody who has left, and a service that is off the menu. A visit that
+is already with somebody who has left can still change its time.
+
+The room kept free around a visit is copied to it when it is booked. Changing
+the service later changes new bookings only.
 
 ## Two people, one slot
 
@@ -86,7 +91,7 @@ salon, sending the same token again is refused instead of answered.
   time counts with the offset from before the change, a repeated one means the
   second time round. [`time.ts`](../src/lib/time.ts) does the same.
 - `UTC` means that no zone has been chosen. Online booking can't be switched
-  on until one is.
+  on until one is: a constraint on `businesses` refuses it.
 - Governments change their clocks, and Node.js and PostgreSQL each bring a copy
   of the world's rules. With the free times, the database says when it takes
   noon to be on each day. A day on which the app would disagree isn't offered,
@@ -108,9 +113,27 @@ online. The owner can still make one.
 A customer who moves a confirmed booking at a salon that approves each one is
 asking again, so it goes back to pending.
 
-The database enforces this for every client, and
+Putting back a visit whose time has been given away asks first, like any other
+booking over somebody.
+
+Staff act on what is on their screen, which may be minutes old. So every move
+and every change of status says which status, time and person it was about, and
+is refused if that no longer holds. A change that turns out to be made already
+counts as done, because a retry after a lost answer looks just like that.
+
+The database enforces the table above for every client, and
 [`0006`](../supabase/migrations/0006_appointment_history.sql) records who
 changed what. Nobody can edit that record, including the salon.
+
+## What is counted
+
+- **Takings** are completed visits, at the price they were booked for. A visit
+  from before today that nobody marked isn't in them, and the reports say how
+  many of those there are.
+- **Booked time** is the part of somebody's working hours that visits take. A
+  minute shared by two visits counts once. Hours count from the day they
+  joined, and not at all for somebody who has left.
+- **A first visit** is somebody's earliest one that wasn't cancelled or missed.
 
 ## What a stranger can do
 
@@ -139,6 +162,9 @@ Three brakes are built in: five upcoming online bookings for one email address,
 60 new ones an hour for one salon, and five moves a day for one booking. They
 limit the damage of a script; they don't replace rate limiting in front of the
 app ([launch checklist](launch-checklist.md)).
+
+The salon's own records need only a name; an email address and a phone number
+are required to book online.
 
 A customer is matched by email address within the salon. An existing record is
 never changed from the public form, because anybody can type anybody's address

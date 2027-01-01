@@ -100,7 +100,8 @@ in the [README](../README.md) and the [audit](audit.md).
 - [ ] **A staging copy** with its own database, to try every release on.
 - [ ] **Monitoring**: errors (they go to the server's log as
       `[scope] action failed`, with personal details masked), uptime of the
-      front page and of one booking page, slow queries, failed messages. *Done
+      front page and of `/up`, which answers 204 as long as the app can reach
+      its data and 503 when it can't, slow queries, failed messages. *Done
       when an error on purpose reaches somebody.*
 
 ### Trying it for real
