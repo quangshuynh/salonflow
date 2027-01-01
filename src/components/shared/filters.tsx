@@ -160,26 +160,27 @@ export function FilterSearch({
   placeholder?: string;
   className?: string;
 }) {
-  const { params, go } = useFilters();
+  const { params, pending, go } = useFilters();
   const pathname = usePathname();
-  const applied = String(params[name] ?? "");
+  const applied = String(params[name] ?? "").trim();
   const [value, setValue] = useState(applied);
+  const [typing, setTyping] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const input = useRef<HTMLInputElement>(null);
 
-  // Follow the address when it changes some other way, such as going back.
-  const [seen, setSeen] = useState(applied);
-  if (applied !== seen) {
-    setSeen(applied);
-    if (value.trim() !== applied) setValue(applied);
-  }
+  // Follow the address when it changes some other way, such as going back. But
+  // results for the first letters arrive while the next ones are being typed,
+  // and must not take them away: what is typed counts until it has its answer.
+  if (!typing && !pending && value.trim() !== applied) setValue(applied);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function change(next: string, pause = TYPING_PAUSE_MS) {
     setValue(next);
+    setTyping(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
+      setTyping(false);
       // Read when it runs, in case another filter changed in the meantime.
       const now = Object.fromEntries(new URLSearchParams(window.location.search));
       go(hrefWith(pathname, now, { [name]: next.trim() }));
